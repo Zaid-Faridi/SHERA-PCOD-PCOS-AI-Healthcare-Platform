@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { apiRequest } from '../../api';
+import { buildClinicalFeatures } from '../../utils/healthUtils';
 
 /* ─────────────────────────────────────────────────
    ICON SYSTEM
@@ -248,21 +249,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
     setIsAnalyzing(true);
     
     try {
-      const payload = {
-        " Age (yrs)": formData.age,
-        "Weight (Kg)": formData.weight,
-        "Height(Cm) ": formData.height,
-        "BMI": formData.weight / ((formData.height/100) * (formData.height/100)),
-        "Blood Group": 11,
-        "Cycle(R/I)": formData.symptoms?.includes('Irregular periods') ? 4 : 2,
-        "Weight gain(Y/N)": formData.symptoms?.includes('Weight gain') ? 1 : 0,
-        "hair growth(Y/N)": formData.symptoms?.includes('Excess hair growth') ? 1 : 0,
-        "Hair loss(Y/N)": formData.symptoms?.includes('Hair loss') ? 1 : 0,
-        "Pimples(Y/N)": formData.symptoms?.includes('Acne') ? 1 : 0,
-        "Fast food (Y/N)": formData.lifestyleFactors?.includes('High sugar diet') ? 1 : 0,
-        "Reg.Exercise(Y/N)": formData.lifestyleFactors?.includes('Regular exercise') ? 1 : 0
-      };
-      
+      const payload = buildClinicalFeatures(formData);
+
       const payloadData = new FormData();
       if (imageFile) {
         payloadData.append('file', imageFile);
@@ -274,20 +262,18 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
         body: payloadData
       });
 
-      let riskLevel = "Low";
-      if (data.risk_score > 70) riskLevel = "High";
-      else if (data.risk_score > 30) riskLevel = "Moderate";
-
       const finalResult = {
         score: Math.round(data.risk_score),
         tabular_score: Math.round(data.tabular_risk),
-        image_score: Math.round(data.image_risk),
-        level: riskLevel,
+        image_score: data.image_risk != null ? Math.round(data.image_risk) : null,
+        level: data.severity,
         diagnosis: data.diagnosis,
         severity: data.severity,
         confidence: data.confidence,
         image_provided: data.image_provided,
         limited_input: data.limited_input,
+        image_confidence_note: data.image_confidence_note || "",
+        heatmap_image: data.heatmap_image || null,
         recommendation: data.message,
         formData: formData
       };

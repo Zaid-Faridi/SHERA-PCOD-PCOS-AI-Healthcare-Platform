@@ -96,9 +96,15 @@ router.post('/', handleUpload, optionalAuth, async (req, res) => {
       clinicalData = {};
     }
 
+    // The model's feature names have no surrounding whitespace, so a padded key
+    // such as " Age (yrs)" would otherwise be silently ignored.
+    clinicalData = Object.fromEntries(
+      Object.entries(clinicalData).map(([key, value]) => [key.trim(), value])
+    );
+
     // 2. Compute BMI server-side from height (cm) and weight (kg) when both are valid.
     // Send bmi only if computed; never send fake defaults for missing fields.
-    const rawHeight = clinicalData.height !== undefined ? clinicalData.height : clinicalData['Height (cm)'];
+    const rawHeight = clinicalData.height ?? clinicalData['Height(Cm)'] ?? clinicalData['Height (cm)'];
     const rawWeight = clinicalData.weight !== undefined ? clinicalData.weight : (
       clinicalData['Weight (Kg)'] !== undefined ? clinicalData['Weight (Kg)'] : clinicalData['Weight (kg)']
     );

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { apiRequest } from '../../api';
+import { buildClinicalFeatures } from '../../utils/healthUtils';
 
 /* ─────────────────────────────────────────────────
    ICON SYSTEM
@@ -166,8 +167,9 @@ const ScanIllustration = () => (
    ───────────────────────────────────────────────── */
 const RiskGauge = ({ score, level }) => {
   const [displayed, setDisplayed] = useState(0);
-  const colors = { Low: '#059669', Moderate: '#D97706', High: '#E11D48', Error: '#6B7280' };
+  const colors = { Minimal: '#059669', Low: '#059669', Moderate: '#D97706', High: '#E11D48', Error: '#6B7280' };
   const gradients = {
+    Minimal:  'linear-gradient(135deg,#34D399,#059669)',
     Low:      'linear-gradient(135deg,#34D399,#059669)',
     Moderate: 'linear-gradient(135deg,#FBBF24,#D97706)',
     High:     'linear-gradient(135deg,#FB7185,#E11D48)',
@@ -255,53 +257,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
     }
     setLoading(true);
     try {
-      const fshVal = labInputs.fsh !== '' ? parseFloat(labInputs.fsh) : 6.5;
-      const lhVal  = labInputs.lh !== '' ? parseFloat(labInputs.lh) : 5.0;
-      const fshLhRatio = fshVal > 0 ? (lhVal / fshVal) : 1.3;
-
-      const payload = {
-        "Age (yrs)": userData.age,
-        "Weight (Kg)": userData.weight,
-        "Height(Cm)": userData.height,
-        "BMI": userData.weight / ((userData.height/100) * (userData.height/100)),
-        "Blood Group": 11,
-        "Pulse rate(bpm)": 76,
-        "RR (breaths/min)": 20,
-        "Hb(g/dl)": 11.8,
-        "Cycle(R/I)": userData.symptoms?.includes('Irregular periods') ? 4 : 2,
-        "Cycle length(days)": userData.symptoms?.includes('Irregular periods') ? 40 : 28,
-        "Marraige Status (Yrs)": 0,
-        "Pregnant(Y/N)": 0,
-        "No. of abortions": 0,
-        "I   beta-HCG(mIU/mL)": 1.99,
-        "II    beta-HCG(mIU/mL)": 1.99,
-        "FSH(mIU/mL)": fshVal,
-        "LH(mIU/mL)": lhVal,
-        "FSH/LH": fshLhRatio,
-        "Hip(inch)": 36,
-        "Waist(inch)": 30,
-        "Waist:Hip Ratio": 0.83,
-        "TSH (mIU/L)": labInputs.tsh !== '' ? parseFloat(labInputs.tsh) : 2.5,
-        "AMH(ng/mL)": labInputs.amh !== '' ? parseFloat(labInputs.amh) : 3.5,
-        "PRL(ng/mL)": 15.0,
-        "Vit D3 (ng/mL)": 25.0,
-        "PRG(ng/mL)": 0.5,
-        "RBS(mg/dl)": labInputs.rbs !== '' ? parseFloat(labInputs.rbs) : 90,
-        "Weight gain(Y/N)": userData.symptoms?.includes('Weight gain') ? 1 : 0,
-        "hair growth(Y/N)": userData.symptoms?.includes('Excess hair growth') ? 1 : 0,
-        "Skin darkening (Y/N)": userData.symptoms?.includes('Skin darkening') ? 1 : 0,
-        "Hair loss(Y/N)": userData.symptoms?.includes('Hair loss') ? 1 : 0,
-        "Pimples(Y/N)": userData.symptoms?.includes('Acne') ? 1 : 0,
-        "Fast food (Y/N)": userData.lifestyleFactors?.includes('High sugar diet') ? 1 : 0,
-        "Reg.Exercise(Y/N)": userData.lifestyleFactors?.includes('Regular exercise') ? 1 : 0,
-        "BP _Systolic (mmHg)": 120,
-        "BP _Diastolic (mmHg)": 80,
-        "Follicle No. (L)": labInputs.follicleL !== '' ? parseFloat(labInputs.follicleL) : 5,
-        "Follicle No. (R)": labInputs.follicleR !== '' ? parseFloat(labInputs.follicleR) : 5,
-        "Avg. F size (L) (mm)": 16,
-        "Avg. F size (R) (mm)": 16,
-        "Endometrium (mm)": labInputs.endometrium !== '' ? parseFloat(labInputs.endometrium) : 7.5
-      };
+      const payload = buildClinicalFeatures(userData, labInputs);
       const formData = new FormData();
       formData.append('file', imageFile);
       formData.append('clinical_data', JSON.stringify(payload));
@@ -325,12 +281,10 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
         throw err;
       }
 
-      // Use severity from backend directly for risk level
-      const riskLevel = data.severity === 'High' ? 'High' : 
-                        data.severity === 'Moderate' ? 'Moderate' : 
-                        data.severity === 'Minimal' ? 'Low' : 'Low';
+      // The AI service owns the risk thresholds, so use its level as is
+      const riskLevel = data.severity;
 
-      let recommendation = data.message + ". " + getRiskRecommendation(riskLevel);
+      let recommendation = data.message + " " + getRiskRecommendation(riskLevel);
       if (data.image_confidence_note) {
         recommendation += "\n\n⚠️ " + data.image_confidence_note;
       }
@@ -338,7 +292,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
       setResult({
         score: Math.round(data.risk_score),
         tabular_score: Math.round(data.tabular_risk),
-        image_score: Math.round(data.image_risk),
+        image_score: data.image_risk != null ? Math.round(data.image_risk) : null,
         level: riskLevel,
         diagnosis: data.diagnosis,
         severity: data.severity,
@@ -370,6 +324,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
 
   const getRiskRecommendation = (level) => {
     switch(level) {
+      case "Minimal":
       case "Low":      return "Your risk factors for PCOS/PCOD appear to be low. Continue maintaining a healthy lifestyle with regular check-ups.";
       case "Moderate": return "You have some risk factors for PCOS/PCOD. Consider consulting with a healthcare provider for further evaluation.";
       case "High":     return "You have several risk factors associated with PCOS/PCOD. We strongly recommend consulting with a healthcare provider for proper diagnosis and treatment.";
@@ -391,8 +346,9 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
 
   const hasProfile = userData && Object.keys(userData).length > 0 && userData.age;
 
-  const riskColors = { Low: '#059669', Moderate: '#D97706', High: '#E11D48', Error: '#6B7280' };
+  const riskColors = { Minimal: '#059669', Low: '#059669', Moderate: '#D97706', High: '#E11D48', Error: '#6B7280' };
   const riskGrads  = {
+    Minimal:  'linear-gradient(135deg,rgba(52,211,153,0.10),rgba(5,150,105,0.06))',
     Low:      'linear-gradient(135deg,rgba(52,211,153,0.10),rgba(5,150,105,0.06))',
     Moderate: 'linear-gradient(135deg,rgba(251,191,36,0.10),rgba(217,119,6,0.06))',
     High:     'linear-gradient(135deg,rgba(251,113,133,0.10),rgba(225,29,72,0.06))',
@@ -603,7 +559,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                         {showLabInputs && (
                           <div style={{ padding: '0 18px 18px 18px', borderTop: '1px solid rgba(124,58,237,0.08)' }}>
                             <p style={{ fontSize: '0.78rem', color: '#9B6B8A', margin: '12px 0 16px 0', lineHeight: 1.5 }}>
-                              If you have an official lab report, enter your metrics below to increase AI accuracy to 98%+. Leave blank to use median estimations.
+                              If you have an official lab report, enter any values you have. Leave the rest blank: the AI will treat them as unknown.
                             </p>
 
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -687,7 +643,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
 
                               <div>
                                 <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#4A1D4E', marginBottom: 4 }}>
-                                  Fasting Sugar (mg/dl)
+                                  Random Blood Sugar (mg/dl)
                                 </label>
                                 <input
                                   type="number"
@@ -935,7 +891,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                             borderRight: i === 0 ? '1px solid rgba(236,72,153,0.12)' : 'none',
                           }}>
                             <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#9B6B8A', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{m.label}</div>
-                            <div style={{ fontWeight: 900, fontSize: '1.6rem', color: m.col }}>{m.val}%</div>
+                            <div style={{ fontWeight: 900, fontSize: '1.6rem', color: m.col }}>{m.val != null ? `${m.val}%` : 'N/A'}</div>
                           </div>
                         ))}
                       </div>
