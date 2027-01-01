@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 
+const CATEGORIES = ['General', 'Questions', 'Success Stories', 'Support', 'Lifestyle', 'Treatment'];
+const REPORT_REASONS = ['Harassment or abuse', 'Dangerous medical advice', 'Spam or advertising', 'Private information', 'Other'];
+
 const CommunityPostSchema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,
@@ -19,7 +22,7 @@ const CommunityPostSchema = new mongoose.Schema({
   category: {
     type: String,
     required: true,
-    enum: ['General', 'Questions', 'Success Stories', 'Support', 'Lifestyle', 'Treatment']
+    enum: CATEGORIES
   },
   likes: [{
     type: mongoose.Schema.Types.ObjectId,
@@ -34,6 +37,31 @@ const CommunityPostSchema = new mongoose.Schema({
     content: {
       type: String,
       required: true
+    },
+    isAnonymous: {
+      type: Boolean,
+      default: false
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now
+    }
+  }],
+  // Open reports for admins to review. `comment` is null when the post itself is reported
+  reports: [{
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true
+    },
+    comment: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null
+    },
+    reason: {
+      type: String,
+      required: true,
+      enum: REPORT_REASONS
     },
     createdAt: {
       type: Date,
@@ -52,3 +80,5 @@ const CommunityPostSchema = new mongoose.Schema({
 });
 
 module.exports = mongoose.model('CommunityPost', CommunityPostSchema);
+module.exports.CATEGORIES = CATEGORIES;
+module.exports.REPORT_REASONS = REPORT_REASONS;

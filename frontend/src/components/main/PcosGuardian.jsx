@@ -260,7 +260,13 @@ const SHEraApp = () => {
         )}
         {activeTab === 'resources' && <Resources setActiveTab={setActiveTab} />}
         {activeTab === 'doctors' && <Doctors setActiveTab={setActiveTab} />}
-        {activeTab === 'community' && <Community setActiveTab={setActiveTab} />}
+        {activeTab === 'community' && (
+          <Community
+            setActiveTab={setActiveTab}
+            currentUser={currentUser}
+            onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
+          />
+        )}
         {activeTab === 'contact' && <Contact setActiveTab={setActiveTab} />}
       </main>
 

@@ -1008,7 +1008,7 @@ const ResourceModal = ({ resource, onClose, setActiveTab }) => {
                   <div style={{ fontWeight: 800, fontSize: '0.9rem', color: text }}>Join Community</div>
                 </div>
                 <p style={{ fontSize: '0.78rem', color: sub, lineHeight: 1.6, marginBottom: 16 }}>
-                  Connect with thousands of women on the same journey.
+                  Connect with women on the same journey.
                 </p>
                 <button
                   onClick={() => { setActiveTab('community'); onClose(); }}

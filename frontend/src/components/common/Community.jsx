@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { apiRequest } from '../../api';
 
 /* ────────────────────────────────────────────────
    SVG ICON SYSTEM
@@ -43,25 +44,8 @@ const Ic = ({ n, s = 18, c = 'currentColor' }) => {
 };
 
 /* ────────────────────────────────────────────────
-   COUNTER HOOK
+   VISIBILITY HOOK
    ──────────────────────────────────────────────── */
-function useCounter(target, dur = 1600, go = false) {
-  const [val, setVal] = useState(0);
-  useEffect(() => {
-    if (!go) return;
-    let t0 = null;
-    const step = ts => {
-      if (!t0) t0 = ts;
-      const pct = Math.min((ts - t0) / dur, 1);
-      const ease = 1 - Math.pow(1 - pct, 3);
-      setVal(Math.floor(ease * target));
-      if (pct < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }, [target, dur, go]);
-  return val;
-}
-
 function useVisible(threshold = 0.12) {
   const ref = useRef(null);
   const [vis, setVis] = useState(false);
@@ -230,314 +214,299 @@ const SupportIllustration = () => (
 );
 
 /* ────────────────────────────────────────────────
-   MOCK POSTS DATA
+   OPTIONS (must match backend/models/Community.js)
    ──────────────────────────────────────────────── */
-const POSTS = [
-  {
-    id: 1,
-    user: { name: 'Aisha Rahman', role: 'Member', verified: false, avatar: '🧕', color: '#EC4899' },
-    category: 'Question',
-    catColor: '#7C3AED',
-    catBg: 'rgba(124,58,237,0.10)',
-    title: 'Anyone else struggling with irregular periods after stopping birth control?',
-    preview: "It's been 4 months since I stopped the pill and my cycle is all over the place. Doctor says it's normal but I'm worried. Has anyone else gone through this?",
-    time: '2h ago',
-    likes: 47,
-    comments: 23,
-    tag: '🔔 Trending',
-    pinned: false,
-  },
-  {
-    id: 2,
-    user: { name: 'Dr. Priya Sharma', role: 'Verified Doctor', verified: true, avatar: '👩‍⚕️', color: '#059669' },
-    category: 'Expert Advice',
-    catColor: '#059669',
-    catBg: 'rgba(5,150,105,0.10)',
-    title: 'Managing stress for better hormonal balance — evidence-based strategies',
-    preview: 'Cortisol is one of the most underestimated factors in PCOS. Here are 5 clinically-proven techniques to help regulate your stress response and improve hormonal balance...',
-    time: '5h ago',
-    likes: 134,
-    comments: 41,
-    tag: '⭐ Featured',
-    pinned: true,
-  },
-  {
-    id: 3,
-    user: { name: 'Meera Singh', role: 'Member', verified: false, avatar: '🌸', color: '#E11D48' },
-    category: 'Success Story',
-    catColor: '#D97706',
-    catBg: 'rgba(217,119,6,0.10)',
-    title: 'Lost 8kg in 5 months after changing my PCOS lifestyle — here\'s what worked!',
-    preview: 'I\'ve been struggling with weight my whole life until I found out it was PCOS-related. After changing my diet and adding yoga, everything changed. Here\'s my full journey...',
-    time: '1d ago',
-    likes: 289,
-    comments: 76,
-    tag: '🔥 Hot',
-    pinned: false,
-  },
-  {
-    id: 4,
-    user: { name: 'Sara Malik', role: 'Nutritionist', verified: true, avatar: '🥗', color: '#0EA5E9' },
-    category: 'Nutrition',
-    catColor: '#059669',
-    catBg: 'rgba(5,150,105,0.09)',
-    title: 'My favorite 5 anti-inflammatory breakfast ideas for PCOS mornings',
-    preview: 'Breakfast is the most important meal for blood sugar management. I\'ve put together my top 5 PCOS-friendly breakfasts that are quick, easy, and genuinely delicious...',
-    time: '2d ago',
-    likes: 92,
-    comments: 18,
-    tag: null,
-    pinned: false,
-  },
-  {
-    id: 5,
-    user: { name: 'Fatima Al-Hassan', role: 'Member', verified: false, avatar: '💜', color: '#7C3AED' },
-    category: 'Mental Health',
-    catColor: '#7C3AED',
-    catBg: 'rgba(124,58,237,0.10)',
-    title: 'How I finally stopped hating my body with PCOS — a personal letter',
-    preview: 'Two years ago I couldn\'t look in the mirror. Today I run a 5K every week. This is for every woman who feels invisible in her own body. You are not alone...',
-    time: '3d ago',
-    likes: 421,
-    comments: 103,
-    tag: '❤️ Most Loved',
-    pinned: false,
-  },
-  {
-    id: 6,
-    user: { name: 'Anjali Verma', role: 'Member', verified: false, avatar: '🌻', color: '#F59E0B' },
-    category: 'Tips',
-    catColor: '#D97706',
-    catBg: 'rgba(217,119,6,0.09)',
-    title: 'Spearmint tea for excess hair growth — does it actually work?',
-    preview: 'I\'ve seen it everywhere but was skeptical. After 8 weeks of 2 cups daily I noticed a real difference in my facial hair. Here\'s exactly what I did and what the research says...',
-    time: '4d ago',
-    likes: 176,
-    comments: 55,
-    tag: null,
-    pinned: false,
-  },
-];
+const CATEGORIES = ['General', 'Questions', 'Success Stories', 'Support', 'Lifestyle', 'Treatment'];
 
-const CATEGORIES = ['All', 'Questions', 'Success Stories', 'Expert Advice', 'Tips', 'Nutrition', 'Mental Health', 'Trending', 'Latest'];
+const REPORT_REASONS = ['Harassment or abuse', 'Dangerous medical advice', 'Spam or advertising', 'Private information', 'Other'];
 
-const TRENDING_TOPICS = [
-  { label: 'Irregular Periods', count: '2.4K' },
-  { label: 'Weight Loss', count: '1.8K' },
-  { label: 'Natural Remedies', count: '1.2K' },
-  { label: 'Acne & Skin Care', count: '984' },
-  { label: 'Fertility Tips', count: '876' },
-  { label: 'Mental Wellness', count: '743' },
-];
-
-const CONTRIBUTORS = [
-  { name: 'Dr. Priya Sharma', avatar: '👩‍⚕️', badge: 'Top Doctor', score: 2840, color: '#059669' },
-  { name: 'Meera Singh', avatar: '🌸', badge: 'Community Star', score: 1920, color: '#E11D48' },
-  { name: 'Sara Malik', avatar: '🥗', badge: 'Nutrition Expert', score: 1456, color: '#0EA5E9' },
-  { name: 'Fatima Al-Hassan', avatar: '💜', badge: 'Inspiration', score: 1203, color: '#7C3AED' },
-];
+const TOPICS = ['Irregular periods', 'Weight', 'Acne', 'Fertility', 'Hair', 'Stress'];
 
 const GUIDELINES = [
-  { text: 'Be respectful and kind to everyone', icon: 'heart' },
-  { text: 'Support others on their journey', icon: 'users' },
-  { text: 'Share only verified information', icon: 'shield' },
-  { text: 'Protect your privacy and others\'', icon: 'verified' },
-  { text: 'No advertising or spam', icon: 'x' },
-  { text: 'No harassment of any kind', icon: 'check' },
+  'Be respectful and kind to everyone',
+  'Support others on their journey',
+  'Share your experience, not medical instructions',
+  'Protect your privacy and others\'',
+  'No advertising or spam',
+  'No harassment of any kind',
 ];
+
+const POSTS_URL = '/api/community/posts';
+
+const send = (url, method, body) => apiRequest(url, { method, body: body && JSON.stringify(body) });
+
+const errorText = (err) => err.data?.errors?.[0]?.message || err.message;
+
+const formatTime = (date) => new Date(date).toLocaleString('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
+});
+
+const cardStyle = {
+  background: 'rgba(255,255,255,0.88)', border: '1px solid rgba(236,72,153,0.14)',
+  borderRadius: 22, padding: '22px 24px',
+};
+const fieldStyle = {
+  width: '100%', padding: '12px 16px', borderRadius: 12, border: '1.5px solid rgba(236,72,153,0.25)',
+  background: 'white', fontSize: '0.9rem', color: '#1A0A2E', fontFamily: 'inherit',
+};
+const smallButton = {
+  display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 10,
+  border: '1px solid rgba(236,72,153,0.18)', background: 'transparent', color: '#6B2A5F',
+  fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
+};
+const textStyle = { fontSize: '0.88rem', color: '#4A1D42', lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0 };
+
+const ErrorMessage = ({ children }) => children ? (
+  <div role="alert" style={{ padding: '10px 14px', borderRadius: 12, background: '#FFE4E6', color: '#9F1239', fontSize: '0.85rem', fontWeight: 600, margin: '12px 0' }}>{children}</div>
+) : null;
+
+const AnonymousOption = ({ checked, onChange }) => (
+  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', color: '#4A1D42', cursor: 'pointer' }}>
+    <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
+    Hide my name
+  </label>
+);
+
+const Author = ({ item }) => (
+  <div style={{ fontSize: '0.78rem', color: '#6B2A5F' }}>
+    <strong style={{ color: '#1A0A2E', fontSize: '0.875rem' }}>{item.user.name}</strong>
+    {item.isOwner && ' (you)'} · {formatTime(item.createdAt)}
+  </div>
+);
+
+/* ────────────────────────────────────────────────
+   REPORT FORM
+   ──────────────────────────────────────────────── */
+const ReportForm = ({ postId, commentId, onClose }) => {
+  const [reason, setReason] = useState(REPORT_REASONS[0]);
+  const [status, setStatus] = useState('idle');
+  const [error, setError] = useState('');
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setStatus('sending');
+    setError('');
+    try {
+      await send(`${POSTS_URL}/${postId}/report`, 'POST', { reason, commentId });
+      setStatus('sent');
+    } catch (err) {
+      setError(errorText(err));
+      setStatus('idle');
+    }
+  };
+
+  if (status === 'sent') {
+    return <p role="status" style={{ ...textStyle, marginTop: 12 }}>Thank you. An admin can now review this.</p>;
+  }
+
+  return (
+    <form onSubmit={submit} style={{ marginTop: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <select aria-label="Reason for reporting" value={reason} onChange={e => setReason(e.target.value)} style={{ ...fieldStyle, width: 'auto', padding: '8px 12px' }}>
+          {REPORT_REASONS.map(r => <option key={r}>{r}</option>)}
+        </select>
+        <button type="submit" disabled={status === 'sending'} style={smallButton}>Send report</button>
+        <button type="button" onClick={onClose} style={smallButton}>Cancel</button>
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+    </form>
+  );
+};
+
+/* ────────────────────────────────────────────────
+   COMMENT
+   ──────────────────────────────────────────────── */
+const Comment = ({ postId, comment, requireLogin, onDelete }) => {
+  const [reporting, setReporting] = useState(false);
+  return (
+    <div style={{ padding: '12px 0', borderTop: '1px solid rgba(236,72,153,0.12)' }}>
+      <Author item={comment} />
+      <p style={{ ...textStyle, margin: '4px 0 8px' }}>{comment.content}</p>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {comment.canDelete && <button type="button" onClick={onDelete} style={smallButton}>Delete comment</button>}
+        {!comment.isOwner && <button type="button" onClick={() => requireLogin(() => setReporting(true))} style={smallButton}>Report comment</button>}
+      </div>
+      {reporting && <ReportForm postId={postId} commentId={comment._id} onClose={() => setReporting(false)} />}
+    </div>
+  );
+};
 
 /* ────────────────────────────────────────────────
    POST CARD COMPONENT
    ──────────────────────────────────────────────── */
-const PostCard = ({ post }) => {
-  const [liked, setLiked] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [likes, setLikes] = useState(post.likes);
+const PostCard = ({ post, requireLogin, onChange, onDelete }) => {
+  const [open, setOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [comment, setComment] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const url = `${POSTS_URL}/${post._id}`;
 
-  const handleLike = () => {
-    setLiked(l => !l);
-    setLikes(n => liked ? n - 1 : n + 1);
+  const run = async (action) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleLike = () => requireLogin(() => run(async () => {
+    onChange({ ...post, ...await send(`${url}/like`, 'PUT') });
+  }));
+
+  const addComment = (e) => {
+    e.preventDefault();
+    requireLogin(() => run(async () => {
+      onChange(await send(`${url}/comments`, 'POST', { content: comment, isAnonymous }));
+      setComment('');
+    }));
+  };
+
+  const deleteComment = (id) => {
+    if (!window.confirm('Delete this comment?')) return;
+    run(async () => onChange(await send(`${url}/comments/${id}`, 'DELETE')));
+  };
+
+  const deletePost = () => {
+    if (!window.confirm('Delete this post and its comments?')) return;
+    run(async () => {
+      await send(url, 'DELETE');
+      onDelete(post._id);
+    });
   };
 
   return (
-    <div style={{
-      background: 'rgba(255,255,255,0.82)',
-      backdropFilter: 'blur(16px)',
-      border: post.pinned ? '1px solid rgba(236,72,153,0.28)' : '1px solid rgba(236,72,153,0.10)',
-      borderRadius: 22,
-      padding: '22px 24px',
-      transition: 'all 0.35s cubic-bezier(0.34,1.56,0.64,1)',
-      boxShadow: post.pinned
-        ? '0 4px 20px rgba(236,72,153,0.10)'
-        : '0 2px 10px rgba(0,0,0,0.04)',
-      position: 'relative',
-      overflow: 'hidden',
-    }}
-    onMouseEnter={e => {
-      e.currentTarget.style.transform = 'translateY(-4px)';
-      e.currentTarget.style.boxShadow = '0 16px 40px rgba(159,18,57,0.10)';
-      e.currentTarget.style.borderColor = 'rgba(236,72,153,0.22)';
-    }}
-    onMouseLeave={e => {
-      e.currentTarget.style.transform = 'none';
-      e.currentTarget.style.boxShadow = post.pinned ? '0 4px 20px rgba(236,72,153,0.10)' : '0 2px 10px rgba(0,0,0,0.04)';
-      e.currentTarget.style.borderColor = post.pinned ? 'rgba(236,72,153,0.28)' : 'rgba(236,72,153,0.10)';
-    }}>
-      {/* Pinned indicator */}
-      {post.pinned && (
-        <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0, height: 3,
-          background: 'linear-gradient(90deg,#FB7185,#EC4899,#A855F7)',
-          borderRadius: '22px 22px 0 0',
-        }}/>
+    <article style={cardStyle}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+        <Author item={post} />
+        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '3px 10px', borderRadius: 999, background: 'rgba(124,58,237,0.10)', color: '#6D28D9' }}>{post.category}</span>
+      </div>
+      <h3 style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E', lineHeight: 1.4, marginBottom: 8, overflowWrap: 'anywhere' }}>{post.title}</h3>
+      <p style={{ ...textStyle, marginBottom: 16 }}>{post.content}</p>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <button type="button" onClick={toggleLike} disabled={busy} aria-pressed={post.liked} aria-label={`Like, ${post.likes} so far`}
+          style={{ ...smallButton, color: post.liked ? '#E11D48' : '#6B2A5F', background: post.liked ? 'rgba(236,72,153,0.10)' : 'transparent' }}>
+          <Ic n={post.liked ? 'heart' : 'heartOut'} s={14}/> {post.likes}
+        </button>
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} style={smallButton}>
+          <Ic n="chat" s={14}/> {post.comments.length} comment{post.comments.length === 1 ? '' : 's'}
+        </button>
+        {post.canDelete && <button type="button" onClick={deletePost} disabled={busy} style={smallButton}>Delete post</button>}
+        {!post.isOwner && <button type="button" onClick={() => requireLogin(() => setReporting(true))} style={smallButton}>Report post</button>}
+      </div>
+      {reporting && <ReportForm postId={post._id} onClose={() => setReporting(false)} />}
+      <ErrorMessage>{error}</ErrorMessage>
+
+      {open && (
+        <div style={{ marginTop: 16 }}>
+          {post.comments.map(c => (
+            <Comment key={c._id} postId={post._id} comment={c} requireLogin={requireLogin} onDelete={() => deleteComment(c._id)} />
+          ))}
+          <form onSubmit={addComment} style={{ display: 'grid', gap: 10, paddingTop: 12, borderTop: '1px solid rgba(236,72,153,0.12)' }}>
+            <textarea aria-label="Your comment" value={comment} onChange={e => setComment(e.target.value)} required maxLength={1000} rows={2} placeholder="Write a supportive comment..." style={{ ...fieldStyle, resize: 'vertical' }} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+              <AnonymousOption checked={isAnonymous} onChange={setIsAnonymous} />
+              <button type="submit" disabled={busy} className="aura-button" style={{ padding: '8px 18px', fontSize: '0.8rem', borderRadius: 10 }}>Add comment</button>
+            </div>
+          </form>
+        </div>
       )}
+    </article>
+  );
+};
 
-      {/* Top row */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {/* Avatar */}
-          <div style={{
-            width: 42, height: 42, borderRadius: 14,
-            background: `linear-gradient(135deg,${post.user.color}20,${post.user.color}10)`,
-            border: `2px solid ${post.user.color}30`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '1.3rem', flexShrink: 0,
-          }}>
-            {post.user.avatar}
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#1A0A2E' }}>{post.user.name}</span>
-              {post.user.verified && (
-                <span style={{ color: '#059669', display: 'flex' }}>
-                  <Ic n="verified" s={14} c="#059669"/>
-                </span>
-              )}
+/* ────────────────────────────────────────────────
+   REVIEW LIST (admins only)
+   ──────────────────────────────────────────────── */
+const ReportedContent = ({ onContentChange }) => {
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/api/community/reports')
+      .then(data => { if (active) setItems(data); })
+      .catch(err => { if (active) setError(errorText(err)); });
+    return () => { active = false; };
+  }, []);
+
+  const act = async (url, question) => {
+    if (busy || (question && !window.confirm(question))) return;
+    setBusy(true);
+    setError('');
+    try {
+      await send(url, 'DELETE');
+      setItems(await apiRequest('/api/community/reports'));
+      if (question) onContentChange();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section style={{ ...cardStyle, marginBottom: 24 }}>
+      <h2 style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E' }}>Reports to review ({items.length})</h2>
+      <ErrorMessage>{error}</ErrorMessage>
+      {items.map(({ post, reports }) => {
+        const url = `${POSTS_URL}/${post._id}`;
+        const reasonsFor = (id) => reports.filter(r => (r.commentId || null) === id).map(r => r.reason).join(', ');
+        return (
+          <div key={post._id} style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(236,72,153,0.14)' }}>
+            <strong style={{ color: '#1A0A2E' }}>{post.title}</strong>
+            <p style={textStyle}>{post.content}</p>
+            {reasonsFor(null) && <p style={{ ...textStyle, color: '#9F1239' }}>Post reported: {reasonsFor(null)}</p>}
+            {post.comments.filter(c => reasonsFor(c._id)).map(c => (
+              <div key={c._id} style={{ margin: '10px 0', paddingLeft: 12, borderLeft: '3px solid #FDA4AF' }}>
+                <p style={textStyle}>{c.content}</p>
+                <p style={{ ...textStyle, color: '#9F1239' }}>Comment reported: {reasonsFor(c._id)}</p>
+                <button type="button" disabled={busy} style={smallButton} onClick={() => act(`${url}/comments/${c._id}`, 'Delete this comment?')}>Remove comment</button>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <button type="button" disabled={busy} style={smallButton} onClick={() => act(url, 'Delete this post and its comments?')}>Remove post</button>
+              <button type="button" disabled={busy} style={smallButton} onClick={() => act(`${url}/reports`)}>Dismiss reports</button>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-              <span style={{
-                fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px',
-                borderRadius: 999, background: `${post.user.color}15`,
-                color: post.user.color, border: `1px solid ${post.user.color}25`,
-              }}>
-                {post.user.role}
-              </span>
-              <span style={{ fontSize: '0.68rem', color: '#9B6B8A', display: 'flex', alignItems: 'center', gap: 3 }}>
-                <Ic n="clock" s={10} c="#9B6B8A"/> {post.time}
-              </span>
-            </div>
           </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {post.tag && (
-            <span style={{
-              fontSize: '0.68rem', fontWeight: 700, padding: '3px 10px',
-              borderRadius: 999, background: 'rgba(236,72,153,0.08)',
-              color: '#E11D48', border: '1px solid rgba(236,72,153,0.18)',
-            }}>
-              {post.tag}
-            </span>
-          )}
-          <span style={{
-            fontSize: '0.68rem', fontWeight: 700, padding: '3px 10px',
-            borderRadius: 999, background: post.catBg,
-            color: post.catColor, border: `1px solid ${post.catColor}30`,
-          }}>
-            {post.category}
-          </span>
-        </div>
-      </div>
-
-      {/* Title */}
-      <h3 style={{
-        fontWeight: 800, fontSize: '0.975rem',
-        color: '#1A0A2E', lineHeight: 1.4, marginBottom: 8,
-        letterSpacing: '-0.01em',
-      }}>
-        {post.title}
-      </h3>
-
-      {/* Preview */}
-      <p style={{
-        fontSize: '0.84rem', color: '#6B2A5F', lineHeight: 1.65,
-        marginBottom: 18,
-        display: '-webkit-box', WebkitLineClamp: 2,
-        WebkitBoxOrient: 'vertical', overflow: 'hidden',
-      }}>
-        {post.preview}
-      </p>
-
-      {/* Action bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        {/* Like */}
-        <button
-          onClick={handleLike}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 5,
-            padding: '6px 12px', borderRadius: 10,
-            border: liked ? '1px solid rgba(236,72,153,0.30)' : '1px solid rgba(236,72,153,0.12)',
-            background: liked ? 'rgba(236,72,153,0.08)' : 'transparent',
-            color: liked ? '#E11D48' : '#9B6B8A',
-            fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-            transition: 'all 0.25s ease',
-          }}
-          onMouseEnter={e => { e.currentTarget.style.background = 'rgba(236,72,153,0.08)'; e.currentTarget.style.color = '#E11D48'; }}
-          onMouseLeave={e => { if (!liked) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#9B6B8A'; } }}
-        >
-          <Ic n={liked ? 'heart' : 'heartOut'} s={14} c={liked ? '#E11D48' : '#9B6B8A'}/> {likes}
-        </button>
-
-        {/* Comment */}
-        <button style={{
-          display: 'flex', alignItems: 'center', gap: 5,
-          padding: '6px 12px', borderRadius: 10,
-          border: '1px solid rgba(236,72,153,0.12)', background: 'transparent',
-          color: '#9B6B8A', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer',
-          transition: 'all 0.25s ease',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124,58,237,0.06)'; e.currentTarget.style.color = '#7C3AED'; e.currentTarget.style.borderColor = 'rgba(124,58,237,0.20)'; }}
-        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#9B6B8A'; e.currentTarget.style.borderColor = 'rgba(236,72,153,0.12)'; }}>
-          <Ic n="chat" s={14} c="currentColor"/> {post.comments}
-        </button>
-
-        {/* Bookmark */}
-        <button
-          onClick={() => setSaved(s => !s)}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 32, height: 32, borderRadius: 9,
-            border: saved ? '1px solid rgba(124,58,237,0.30)' : '1px solid rgba(236,72,153,0.12)',
-            background: saved ? 'rgba(124,58,237,0.08)' : 'transparent',
-            color: saved ? '#7C3AED' : '#9B6B8A', cursor: 'pointer',
-            transition: 'all 0.25s ease',
-          }}>
-          <Ic n={saved ? 'bookmarkF' : 'bookmark'} s={13} c={saved ? '#7C3AED' : '#9B6B8A'}/>
-        </button>
-
-        {/* Share */}
-        <button style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          width: 32, height: 32, borderRadius: 9,
-          border: '1px solid rgba(236,72,153,0.12)', background: 'transparent',
-          color: '#9B6B8A', cursor: 'pointer', transition: 'all 0.25s ease',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(14,165,233,0.06)'; e.currentTarget.style.color = '#0EA5E9'; e.currentTarget.style.borderColor = 'rgba(14,165,233,0.20)'; }}
-        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#9B6B8A'; e.currentTarget.style.borderColor = 'rgba(236,72,153,0.12)'; }}>
-          <Ic n="share" s={13} c="currentColor"/>
-        </button>
-      </div>
-    </div>
+        );
+      })}
+    </section>
   );
 };
 
 /* ────────────────────────────────────────────────
    CREATE POST MODAL
    ──────────────────────────────────────────────── */
-const CreatePostModal = ({ onClose }) => {
+const CreatePostModal = ({ onClose, onCreated }) => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [category, setCategory] = useState('Question');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [isAnonymous, setIsAnonymous] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await send(POSTS_URL, 'POST', { title, content: body, category, isAnonymous });
+      onCreated();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     const h = e => { if (e.key === 'Escape') onClose(); };
@@ -546,15 +515,15 @@ const CreatePostModal = ({ onClose }) => {
   }, [onClose]);
 
   return (
-    <div onClick={e => e.target === e.currentTarget && onClose()}
+    <div role="dialog" aria-modal="true" aria-label="Create a discussion"
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         background: 'rgba(10,5,20,0.60)', backdropFilter: 'blur(10px)',
         display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
         animation: 'fadeInUp 0.3s ease',
       }}>
-      <div style={{
-        width: '100%', maxWidth: 600,
+      <form onSubmit={submit} style={{
+        width: '100%', maxWidth: 600, maxHeight: '100%', overflowY: 'auto',
         background: 'rgba(255,247,250,0.98)',
         borderRadius: 28, padding: 32,
         boxShadow: '0 40px 100px rgba(0,0,0,0.25)',
@@ -566,7 +535,7 @@ const CreatePostModal = ({ onClose }) => {
             <div style={{ fontWeight: 900, fontSize: '1.3rem', color: '#1A0A2E' }}>Create Discussion</div>
             <div style={{ fontSize: '0.8rem', color: '#9B6B8A', marginTop: 2 }}>Share with the community</div>
           </div>
-          <button onClick={onClose} style={{
+          <button type="button" aria-label="Close" onClick={onClose} style={{
             width: 36, height: 36, borderRadius: 10,
             border: '1px solid rgba(236,72,153,0.18)',
             background: 'rgba(255,255,255,0.8)', cursor: 'pointer',
@@ -580,8 +549,8 @@ const CreatePostModal = ({ onClose }) => {
         <div style={{ marginBottom: 16 }}>
           <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6B2A5F', display: 'block', marginBottom: 8 }}>Category</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {['Question', 'Success Story', 'Tips', 'Nutrition', 'Mental Health'].map(c => (
-              <button key={c} onClick={() => setCategory(c)} style={{
+            {CATEGORIES.map(c => (
+              <button type="button" aria-pressed={category === c} key={c} onClick={() => setCategory(c)} style={{
                 padding: '6px 14px', borderRadius: 999, border: 'none', cursor: 'pointer',
                 fontSize: '0.78rem', fontWeight: 700,
                 background: category === c ? 'linear-gradient(135deg,#E11D48,#EC4899)' : 'rgba(236,72,153,0.08)',
@@ -595,7 +564,7 @@ const CreatePostModal = ({ onClose }) => {
         {/* Title */}
         <div style={{ marginBottom: 14 }}>
           <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6B2A5F', display: 'block', marginBottom: 8 }}>Title</label>
-          <input value={title} onChange={e => setTitle(e.target.value)}
+          <input aria-label="Title" required maxLength={100} value={title} onChange={e => setTitle(e.target.value)}
             placeholder="What's on your mind?"
             style={{
               width: '100%', padding: '12px 16px', borderRadius: 12,
@@ -611,7 +580,7 @@ const CreatePostModal = ({ onClose }) => {
         {/* Body */}
         <div style={{ marginBottom: 24 }}>
           <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6B2A5F', display: 'block', marginBottom: 8 }}>Share Your Story</label>
-          <textarea value={body} onChange={e => setBody(e.target.value)}
+          <textarea aria-label="Your post" required maxLength={5000} value={body} onChange={e => setBody(e.target.value)}
             placeholder="Share your experience, question, or advice..."
             rows={5}
             style={{
@@ -626,9 +595,15 @@ const CreatePostModal = ({ onClose }) => {
           />
         </div>
 
+        <AnonymousOption checked={isAnonymous} onChange={setIsAnonymous} />
+        <p style={{ fontSize: '0.78rem', color: '#6B2A5F', margin: '6px 0 18px' }}>
+          Anyone can read posts, even without an account. {isAnonymous ? 'Your name will not be shown.' : 'Your account name will be shown.'}
+        </p>
+        <ErrorMessage>{error}</ErrorMessage>
+
         {/* Actions */}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button onClick={onClose} style={{
+          <button type="button" onClick={onClose} style={{
             padding: '10px 22px', borderRadius: 12,
             border: '1.5px solid rgba(236,72,153,0.20)',
             background: 'transparent', color: '#9B6B8A',
@@ -636,11 +611,11 @@ const CreatePostModal = ({ onClose }) => {
           }}>
             Cancel
           </button>
-          <button className="aura-button" style={{ padding: '10px 28px', borderRadius: 12, fontSize: '0.875rem' }}>
-            <Ic n="send" s={15} c="white"/> Post to Community
+          <button type="submit" disabled={busy} className="aura-button" style={{ padding: '10px 28px', borderRadius: 12, fontSize: '0.875rem' }}>
+            <Ic n="send" s={15} c="white"/> {busy ? 'Posting...' : 'Post to Community'}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 };
@@ -648,31 +623,72 @@ const CreatePostModal = ({ onClose }) => {
 /* ────────────────────────────────────────────────
    MAIN COMMUNITY COMPONENT
    ──────────────────────────────────────────────── */
-const Community = ({ setActiveTab }) => {
+const Community = ({ setActiveTab, currentUser, onOpenLogin }) => {
+  const userId = currentUser?._id;
   const [activeCategory, setActiveCategory] = useState('All');
   const [showCreate, setShowCreate] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [search, setSearch] = useState(''); // searchQuery once typing pauses
+  const [feed, setFeed] = useState({ posts: [], total: 0, page: 1, totalPages: 1, canModerate: false });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const latestRequest = useRef(0);
 
-  /* Stats counters */
-  const [statsRef, statsVis] = useVisible(0.15);
-  const [ctaRef, ctaVis]     = useVisible(0.15);
+  const [ctaRef, ctaVis] = useVisible(0.15);
 
-  const c0 = useCounter(12600, 1800, statsVis);
-  const c1 = useCounter(8300,  1600, statsVis);
-  const c2 = useCounter(24100, 2000, statsVis);
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-  const filteredPosts = POSTS.filter(p => {
-    const matchCat = activeCategory === 'All' ||
-      p.category.toLowerCase().includes(activeCategory.toLowerCase()) ||
-      (activeCategory === 'Trending' && p.tag) ||
-      (activeCategory === 'Latest') ||
-      (activeCategory === 'Questions' && p.category === 'Question') ||
-      (activeCategory === 'Success Stories' && p.category === 'Success Story');
-    const matchSearch = !searchQuery ||
-      p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.user.name.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchCat && matchSearch;
-  });
+  const loadPosts = useCallback(async (page) => {
+    const request = ++latestRequest.current;
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ page, category: activeCategory, search });
+      const data = await apiRequest(`${POSTS_URL}?${params}`);
+      // Ignore answers to an older filter or login
+      if (request !== latestRequest.current) return;
+      setFeed(previous => {
+        const kept = page === 1 ? [] : previous.posts;
+        const known = new Set(kept.map(post => post._id));
+        return {
+          posts: [...kept, ...data.posts.filter(post => !known.has(post._id))],
+          total: data.total,
+          page,
+          totalPages: data.totalPages,
+          canModerate: data.canModerate
+        };
+      });
+    } catch (err) {
+      if (request === latestRequest.current) setError(`Could not load discussions: ${errorText(err)}`);
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
+    }
+  }, [activeCategory, search]);
+
+  // Reload on login or logout too, as likes and permissions depend on the user
+  useEffect(() => { loadPosts(1); }, [loadPosts, userId]);
+
+  const requireLogin = (action) => (userId ? action() : onOpenLogin());
+  const openCreate = () => requireLogin(() => setShowCreate(true));
+
+  const handleCreated = () => {
+    setShowCreate(false);
+    setSearchQuery('');
+    setSearch('');
+    setActiveCategory('All');
+    // Changing a filter reloads by itself
+    if (activeCategory === 'All' && !search) loadPosts(1);
+  };
+
+  const replacePost = (updated) => setFeed(previous => ({
+    ...previous, posts: previous.posts.map(post => (post._id === updated._id ? updated : post))
+  }));
+  const removePost = (id) => setFeed(previous => ({
+    ...previous, total: previous.total - 1, posts: previous.posts.filter(post => post._id !== id)
+  }));
 
   return (
     <div style={{ background: 'var(--bg-page)', minHeight: '100vh' }}>
@@ -733,7 +749,7 @@ const Community = ({ setActiveTab }) => {
               maxWidth: 440, marginBottom: 32,
             }}>
               Connect with women experiencing similar PCOS and PCOD journeys.
-              Ask questions, share success stories, support each other, and find trusted advice.
+              Ask questions, share success stories, and support each other.
             </p>
 
             {/* Buttons — EXACTLY PRESERVED */}
@@ -754,19 +770,6 @@ const Community = ({ setActiveTab }) => {
               </button>
             </div>
 
-            {/* Quick stats row */}
-            <div style={{ display: 'flex', gap: 20, marginTop: 32, flexWrap: 'wrap' }}>
-              {[
-                { val: '12.6K+', label: 'Members' },
-                { val: '4.9★', label: 'Rating' },
-                { val: '24/7', label: 'Active' },
-              ].map((s, i) => (
-                <div key={i} style={{ textAlign: 'center' }}>
-                  <div style={{ fontWeight: 900, fontSize: '1.2rem', color: '#E11D48' }}>{s.val}</div>
-                  <div style={{ fontSize: '0.72rem', color: '#9B6B8A', fontWeight: 600 }}>{s.label}</div>
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Right illustration */}
@@ -777,46 +780,6 @@ const Community = ({ setActiveTab }) => {
           }}>
             <SupportIllustration />
           </div>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════
-          STATS CARDS
-          ══════════════════════════════ */}
-      <section ref={statsRef} style={{
-        maxWidth: 1280, margin: '0 auto',
-        padding: '0 clamp(20px,5vw,64px) 40px',
-      }}>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))',
-          gap: 16,
-        }}>
-          {[
-            { val: c0 > 999 ? `${(c0/1000).toFixed(1)}K+` : c0, label: 'Active Members', icon: 'users', grad: 'linear-gradient(135deg,#FB7185,#E11D48)', glow: '#E11D48' },
-            { val: c1 > 999 ? `${(c1/1000).toFixed(1)}K+` : c1, label: 'Discussions', icon: 'chat', grad: 'linear-gradient(135deg,#A78BFA,#7C3AED)', glow: '#7C3AED' },
-            { val: c2 > 999 ? `${(c2/1000).toFixed(1)}K+` : c2, label: 'Messages Shared', icon: 'send', grad: 'linear-gradient(135deg,#34D399,#059669)', glow: '#059669' },
-            { val: '4.9★', label: 'Community Rating', icon: 'star', grad: 'linear-gradient(135deg,#FBBF24,#D97706)', glow: '#D97706' },
-          ].map((m, i) => (
-            <div key={i} className="metric-card"
-              style={{
-                opacity: statsVis ? 1 : 0,
-                transform: statsVis ? 'none' : 'translateY(20px)',
-                transition: `all 0.6s ${0.1 * i}s ease`,
-              }}>
-              <div style={{
-                width: 48, height: 48, borderRadius: 14, margin: '0 auto 14px',
-                background: m.grad, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: `0 6px 18px ${m.glow}30`,
-              }}>
-                <Ic n={m.icon} s={22} c="white"/>
-              </div>
-              <div style={{ fontWeight: 900, fontSize: '1.9rem', color: m.glow, lineHeight: 1, marginBottom: 4 }}>
-                {m.val}
-              </div>
-              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#6B2A5F' }}>{m.label}</div>
-            </div>
-          ))}
         </div>
       </section>
 
@@ -833,11 +796,14 @@ const Community = ({ setActiveTab }) => {
 
         {/* ── LEFT MAIN COLUMN ── */}
         <div>
+          {feed.canModerate && <ReportedContent onContentChange={() => loadPosts(1)} />}
+
           {/* Search */}
           <div style={{ position: 'relative', marginBottom: 20 }}>
             <input
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
+              aria-label="Search discussions"
               placeholder="Search discussions..."
               style={{
                 width: '100%', padding: '13px 48px 13px 18px',
@@ -859,8 +825,8 @@ const Community = ({ setActiveTab }) => {
           <div style={{
             display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 24,
           }}>
-            {CATEGORIES.map(cat => (
-              <button key={cat} onClick={() => setActiveCategory(cat)} style={{
+            {['All', ...CATEGORIES].map(cat => (
+              <button key={cat} aria-pressed={activeCategory === cat} onClick={() => setActiveCategory(cat)} style={{
                 padding: '7px 16px', borderRadius: 999,
                 border: activeCategory === cat ? 'none' : '1px solid rgba(236,72,153,0.15)',
                 background: activeCategory === cat
@@ -880,32 +846,34 @@ const Community = ({ setActiveTab }) => {
           {/* Feed header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
             <div style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E' }}>
-              {filteredPosts.length} Discussion{filteredPosts.length !== 1 ? 's' : ''}
+              {loading ? 'Loading...' : `${feed.total} Discussion${feed.total === 1 ? '' : 's'}`}
             </div>
-            <button onClick={() => setShowCreate(true)} className="aura-button"
+            <button onClick={openCreate} className="aura-button"
               style={{ padding: '8px 18px', fontSize: '0.8rem', borderRadius: 10 }}>
               <Ic n="plus" s={14} c="white"/> New Post
             </button>
           </div>
 
           {/* Posts */}
-          {filteredPosts.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '64px 0', color: '#9B6B8A' }}>
-              <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>💬</div>
+          <ErrorMessage>{error}</ErrorMessage>
+          {!loading && !error && feed.posts.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '64px 0', color: '#6B2A5F' }}>
               <div style={{ fontWeight: 700, marginBottom: 6 }}>No discussions found</div>
-              <div style={{ fontSize: '0.875rem' }}>Try a different filter or be the first to post!</div>
+              <div style={{ fontSize: '0.875rem' }}>
+                {activeCategory === 'All' && !search ? 'Be the first to post.' : 'Try a different category or search.'}
+              </div>
             </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {filteredPosts.map((post, i) => (
-                <div key={post.id}
-                  style={{
-                    opacity: 1, animation: `fadeInUp 0.5s ${i * 0.07}s ease both`,
-                  }}>
-                  <PostCard post={post} />
-                </div>
-              ))}
-            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {feed.posts.map(post => (
+              <PostCard key={post._id} post={post} requireLogin={requireLogin} onChange={replacePost} onDelete={removePost} />
+            ))}
+          </div>
+          {feed.page < feed.totalPages && (
+            <button type="button" className="aura-button-outline" disabled={loading} onClick={() => loadPosts(feed.page + 1)}
+              style={{ display: 'block', margin: '20px auto 0', padding: '10px 24px', borderRadius: 12 }}>
+              Show more
+            </button>
           )}
         </div>
 
@@ -924,7 +892,7 @@ const Community = ({ setActiveTab }) => {
             <p style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.82)', lineHeight: 1.6, marginBottom: 18 }}>
               Every voice matters. Start a discussion, ask a question, or share your journey.
             </p>
-            <button onClick={() => setShowCreate(true)} style={{
+            <button onClick={openCreate} style={{
               width: '100%', padding: '12px', borderRadius: 12,
               background: 'rgba(255,255,255,0.20)', border: '1px solid rgba(255,255,255,0.30)',
               color: 'white', fontWeight: 800, fontSize: '0.9rem', cursor: 'pointer',
@@ -937,7 +905,7 @@ const Community = ({ setActiveTab }) => {
             </button>
           </div>
 
-          {/* Trending Topics */}
+          {/* Topics */}
           <div style={{
             background: 'rgba(255,255,255,0.82)', backdropFilter: 'blur(16px)',
             border: '1px solid rgba(236,72,153,0.10)', borderRadius: 22, padding: '22px',
@@ -946,10 +914,10 @@ const Community = ({ setActiveTab }) => {
               <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,#FB7185,#E11D48)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Ic n="trending" s={15} c="white"/>
               </div>
-              <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Trending Topics</span>
+              <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Browse Topics</span>
             </div>
-            {TRENDING_TOPICS.map((t, i) => (
-              <button key={i} onClick={() => setSearchQuery(t.label)}
+            {TOPICS.map((topic) => (
+              <button key={topic} onClick={() => setSearchQuery(topic)}
                 style={{
                   width: '100%', display: 'flex', alignItems: 'center',
                   justifyContent: 'space-between',
@@ -959,51 +927,9 @@ const Community = ({ setActiveTab }) => {
                 }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'rgba(225,29,72,0.05)'; e.currentTarget.style.paddingLeft = '16px'; }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.paddingLeft = '12px'; }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#9B6B8A', minWidth: 20 }}>#{i+1}</span>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1A0A2E' }}>{t.label}</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9B6B8A' }}>{t.count}</span>
-                  <Ic n="chevR" s={12} c="#9B6B8A"/>
-                </div>
+                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1A0A2E' }}>{topic}</span>
+                <Ic n="chevR" s={12} c="#9B6B8A"/>
               </button>
-            ))}
-          </div>
-
-          {/* Top Contributors */}
-          <div style={{
-            background: 'rgba(255,255,255,0.82)', backdropFilter: 'blur(16px)',
-            border: '1px solid rgba(236,72,153,0.10)', borderRadius: 22, padding: '22px',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18 }}>
-              <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,#FBBF24,#D97706)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Ic n="award" s={15} c="white"/>
-              </div>
-              <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Top Contributors</span>
-            </div>
-            {CONTRIBUTORS.map((c, i) => (
-              <div key={i} style={{
-                display: 'flex', alignItems: 'center', gap: 10,
-                padding: '10px 0', borderBottom: i < CONTRIBUTORS.length - 1 ? '1px solid rgba(236,72,153,0.08)' : 'none',
-              }}>
-                <div style={{
-                  width: 36, height: 36, borderRadius: 11, flexShrink: 0,
-                  background: `linear-gradient(135deg,${c.color}20,${c.color}10)`,
-                  border: `2px solid ${c.color}30`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: '1.1rem',
-                }}>
-                  {c.avatar}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: '0.8rem', color: '#1A0A2E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</div>
-                  <div style={{ fontSize: '0.68rem', fontWeight: 600, color: c.color }}>{c.badge}</div>
-                </div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#9B6B8A', flexShrink: 0 }}>
-                  {c.score.toLocaleString()}
-                </div>
-              </div>
             ))}
           </div>
 
@@ -1031,7 +957,7 @@ const Community = ({ setActiveTab }) => {
                 }}>
                   <Ic n="check" s={11} c="#059669"/>
                 </div>
-                <span style={{ fontSize: '0.8rem', fontWeight: 500, color: '#6B2A5F', lineHeight: 1.5 }}>{g.text}</span>
+                <span style={{ fontSize: '0.8rem', fontWeight: 500, color: '#6B2A5F', lineHeight: 1.5 }}>{g}</span>
               </div>
             ))}
             <div style={{
@@ -1088,12 +1014,12 @@ const Community = ({ setActiveTab }) => {
             </h2>
 
             <p style={{ color: 'rgba(255,255,255,0.80)', fontSize: '1rem', lineHeight: 1.7, marginBottom: 28 }}>
-              Join thousands of women supporting each other every single day.
-              Your voice, your journey, your community — always here for you.
+              Ask a question, share what has helped you, or support someone
+              on a similar journey.
             </p>
 
             <button
-              onClick={() => setShowCreate(true)}
+              onClick={openCreate}
               style={{
                 padding: '14px 36px', borderRadius: 14,
                 background: 'white', border: 'none',
@@ -1139,7 +1065,7 @@ const Community = ({ setActiveTab }) => {
       {/* ══════════════════════════════
           CREATE POST MODAL
           ══════════════════════════════ */}
-      {showCreate && <CreatePostModal onClose={() => setShowCreate(false)} />}
+      {showCreate && <CreatePostModal onClose={() => setShowCreate(false)} onCreated={handleCreated} />}
 
       {/* Responsive styles */}
       <style>{`

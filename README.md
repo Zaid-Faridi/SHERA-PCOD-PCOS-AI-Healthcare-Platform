@@ -89,7 +89,9 @@ A daily digital diary tailored for reproductive health.
 ### 7. 💬 Anonymous Social Community
 A built-in supportive forum.
 *   **Share & Connect:** Share personal experiences, ask questions, and offer advice.
-*   **Categorized Tags:** Filter by `#Diet`, `#MentalHealth`, `#TTC` (Trying to Conceive), `#Workouts`.
+*   **Categories & Search:** Filter by General, Questions, Success Stories, Support, Lifestyle or Treatment.
+*   **Anonymous by Choice:** Posts and comments can hide the author's name.
+*   **Reporting:** Members can report posts and comments. Users with `role: "admin"` see a review list on the Community page and can delete content or dismiss reports.
 *   **Upvotes & Comments:** Foster an encouraging digital environment.
 
 ### 8. 🩺 Find a Specialist Directory
@@ -209,7 +211,7 @@ Model metrics are exported automatically during training to `models/tabular_metr
 *   **Auth:** `POST /api/auth/register`, `POST /api/auth/login`
 *   **Health data:** `GET /api/health/data` (profile, tracking and assessment history), `PUT /api/health/profile`, `POST /api/health/cycle`, `DELETE /api/health/cycle/:id`, `POST /api/health/symptoms`
 *   **Diagnostics:** `POST /api/health/save-diagnostic`
-*   **Community:** `GET /api/community/posts`, `POST /api/community/posts`
+*   **Community:** `GET|POST /api/community/posts`, `DELETE /api/community/posts/:id`, `PUT .../:id/like`, `POST .../:id/comments`, `DELETE .../:id/comments/:commentId`, `POST .../:id/report`; admin only: `GET /api/community/reports`, `DELETE .../:id/reports`
 *   **Doctors:** `GET /api/doctors`, `POST /api/doctors` (admin only; set `role: "admin"` on the user in MongoDB)
 
 ### AI Engine API (`localhost:5000`)

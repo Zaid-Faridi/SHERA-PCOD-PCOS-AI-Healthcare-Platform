@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import PeriodPredictor from './PeriodPredictor';
 import { apiRequest } from '../../api';
-import { fromServerCycle, getCycleStats, sortCycles } from '../../utils/cycleUtils';
+import { fromServerCycle, getCurrentCycle, getCycleStats, sortCycles } from '../../utils/cycleUtils';
 
 const LOCAL_KEY = 'cycles';
 
@@ -106,7 +106,7 @@ const CycleRing = ({ dayOfCycle, cycleLength = 28 }) => {
         </defs>
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ fontWeight: 900, fontSize: '1.6rem', color: '#1A0A2E', lineHeight: 1 }}>{dayOfCycle}</div>
+        <div style={{ fontWeight: 900, fontSize: '1.6rem', color: '#1A0A2E', lineHeight: 1 }}>{dayOfCycle ?? '–'}</div>
         <div style={{ fontSize: '0.65rem', fontWeight: 700, color: '#9B6B8A', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Day</div>
       </div>
     </div>
@@ -236,12 +236,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
   };
 
   /* ── UI helpers ── */
-  const cycleDay = (() => {
-    if (cycles.length === 0) return 1;
-    const last = new Date(cycles[cycles.length - 1].startDate);
-    const diff = Math.ceil(Math.abs(new Date() - last) / (1000 * 60 * 60 * 24));
-    return Math.min(diff + 1, averageCycleLength || 28);
-  })();
+  const { day: cycleDay, phase } = getCurrentCycle(cycles, averageCycleLength);
 
   const mostFreqSymptom = (() => {
     const counts = {};
@@ -253,7 +248,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
     { id: 'form',       label: 'Log Period',    icon: 'pencil',   grad: 'linear-gradient(135deg,#E11D48,#EC4899)' },
     { id: 'history',    label: 'History',       icon: 'clock',    grad: 'linear-gradient(135deg,#0EA5E9,#38BDF8)' },
     { id: 'calendar',   label: 'Predictions',   icon: 'target',   grad: 'linear-gradient(135deg,#059669,#34D399)' },
-    { id: 'ai-predict', label: 'AI Predictions', icon: 'brain',   grad: 'linear-gradient(135deg,#7C3AED,#A855F7)' },
+    { id: 'forecast', label: 'Forecast', icon: 'trend',   grad: 'linear-gradient(135deg,#7C3AED,#A855F7)' },
   ];
 
   return (
@@ -288,10 +283,10 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
               </h1>
               <p style={{ color: 'rgba(255,255,255,0.82)', fontSize: '0.9rem', lineHeight: 1.65, maxWidth: 400 }}>
                 Track your menstrual cycle, symptoms and wellness to receive personalized
-                AI-powered insights and predictions.
+                insights and estimated dates.
               </p>
               <div style={{ display: 'flex', gap: 12, marginTop: 20, flexWrap: 'wrap' }}>
-                {[`${cycles.length} Cycles Logged`, averageCycleLength ? `${averageCycleLength}-Day Avg` : 'Track to Predict', 'AI Ready'].map((b, i) => (
+                {[`${cycles.length} Cycles Logged`, averageCycleLength ? `${averageCycleLength}-Day Avg` : 'Track to Predict'].map((b, i) => (
                   <div key={i} style={{
                     padding: '6px 14px', borderRadius: 999,
                     background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.25)',
@@ -416,7 +411,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
                     </div>
                     <div>
                       <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1A0A2E' }}>Log Period Entry</div>
-                      <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>Record your cycle data for AI-powered insights</div>
+                      <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>Record your cycle to see trends and estimated dates</div>
                     </div>
                   </div>
 
@@ -818,19 +813,18 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
                 </div>
               )}
 
-              {/* ── AI PREDICTIONS — original PeriodPredictor preserved ── */}
-              {view === 'ai-predict' && (
+              {/* ── FORECAST ── */}
+              {view === 'forecast' && (
                 <div style={{ padding: 'clamp(24px,4vw,36px)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 28, paddingBottom: 20, borderBottom: '1px solid rgba(124,58,237,0.10)' }}>
                     <div style={{ width: 44, height: 44, borderRadius: 14, background: 'linear-gradient(135deg,#7C3AED,#A855F7)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 18px rgba(124,58,237,0.25)' }}>
                       <Ic n="brain" s={20} c="white"/>
                     </div>
                     <div>
-                      <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1A0A2E' }}>AI Predictions</div>
-                      <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>Powered by machine learning</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1A0A2E' }}>Forecast</div>
+                      <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>Estimated from the periods you have logged</div>
                     </div>
                   </div>
-                  {/* Original PeriodPredictor — untouched */}
                   <PeriodPredictor cycleHistory={cycles} />
                 </div>
               )}
@@ -847,8 +841,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
             }}>
               {[
                 { icon: 'lock',    text: userId ? 'Your cycles are saved to your account' : 'Saved in this browser only. Log in to keep your cycles',                  col: '#7C3AED' },
-                { icon: 'brain',   text: 'AI improves with more cycle history',             col: '#E11D48' },
-                { icon: 'trend',   text: 'Predictions become more accurate over time',       col: '#059669' },
+                { icon: 'trend',   text: 'Estimates use your average cycle length',       col: '#059669' },
               ].map((b, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                   <Ic n={b.icon} s={13} c={b.col}/>
@@ -875,7 +868,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
                 {[
                   { label: 'Cycle Length', val: averageCycleLength ? `${averageCycleLength} days` : 'N/A', col: '#E11D48' },
                   { label: 'Next Period',  val: prediction ? formatDate(prediction.nextPeriod) : '—', col: '#7C3AED' },
-                  { label: 'Phase',        val: cycleDay <= 5 ? 'Menstrual' : cycleDay <= 13 ? 'Follicular' : cycleDay <= 16 ? 'Ovulation' : 'Luteal', col: '#059669' },
+                  { label: 'Estimated Phase', val: phase || '—', col: '#059669' },
                 ].map((r, i) => (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: i < 2 ? '1px solid rgba(236,72,153,0.07)' : 'none' }}>
                     <span style={{ fontSize: '0.75rem', color: '#9B6B8A', fontWeight: 600 }}>{r.label}</span>
@@ -885,7 +878,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
               </div>
             </div>
 
-            {/* Card 2: AI Insights */}
+            {/* Card 2: Cycle Insights */}
             <div style={{
               background: 'linear-gradient(145deg,rgba(124,58,237,0.07),rgba(236,72,153,0.05))',
               backdropFilter: 'blur(16px)', border: '1px solid rgba(124,58,237,0.16)', borderRadius: 24, padding: '22px',
@@ -894,7 +887,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
                 <div style={{ width: 30, height: 30, borderRadius: 9, background: 'linear-gradient(135deg,#7C3AED,#A855F7)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Ic n="sparkle" s={14} c="white"/>
                 </div>
-                <span style={{ fontWeight: 800, fontSize: '0.875rem', color: '#1A0A2E' }}>AI Insights</span>
+                <span style={{ fontWeight: 800, fontSize: '0.875rem', color: '#1A0A2E' }}>Cycle Insights</span>
               </div>
               {[
                 { label: 'Cycles Logged',     val: cycles.length.toString(),                          col: '#7C3AED' },
@@ -909,7 +902,7 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
               ))}
               {cycles.length < 2 && (
                 <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.14)', fontSize: '0.72rem', color: '#7C3AED', lineHeight: 1.55 }}>
-                  Track more cycles to unlock AI-powered insights and accurate predictions.
+                  Log at least two periods to see your average and estimated dates.
                 </div>
               )}
             </div>
