@@ -306,8 +306,8 @@ const Home = ({ setActiveTab }) => {
             maxWidth: 500, marginBottom: 36,
           }}>
             SHEra combines AI risk screening with compassionate care
-            to provide early detection, smart tracking, and personalized wellness
-            plans for PCOS and PCOD.
+            to provide early detection, smart tracking, and practical lifestyle
+            guides for PCOS and PCOD.
           </p>
 
           {/* CTA Buttons */}
@@ -475,7 +475,7 @@ const Home = ({ setActiveTab }) => {
       </section>
 
       {/* ══════════════════════════════
-          DIAGNOSTIC SUITE
+          HEALTH TOOLS
           ══════════════════════════════ */}
       <section
         ref={diagRef}
@@ -494,7 +494,7 @@ const Home = ({ setActiveTab }) => {
           }}>
             <div className="section-pill" style={{ marginBottom: 16 }}>🏥 Comprehensive Suite</div>
             <h2 style={{ fontSize: 'clamp(1.9rem,3.5vw,2.8rem)', fontWeight: 800, color: '#1A0A2E', marginBottom: 12 }}>
-              Diagnostic Suite
+              Health Tools
             </h2>
             <p style={{ color: '#9B6B8A', fontSize: '1.05rem', maxWidth: 480, margin: '0 auto' }}>
               Comprehensive tools for your complete wellness journey
