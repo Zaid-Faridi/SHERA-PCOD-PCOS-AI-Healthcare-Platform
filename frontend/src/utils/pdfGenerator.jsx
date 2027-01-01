@@ -328,6 +328,7 @@ export const ClinicalReportPDF = ({ data }) => {
               </View>
               <Text style={styles.paragraph}>
                 The screening result is <Text style={{ fontFamily: 'Helvetica-Bold' }}>{level} risk</Text>, based on the age, body measurements, symptoms and lifestyle information entered{d.image_class === 'other' ? ". The uploaded ultrasound image could not be read and was not used." : scanResult ? ". The uploaded ultrasound image was read separately and is not part of the risk score." : ". No ultrasound result was included."}
+                {d.clinical_note ? `\n\n${d.clinical_note}` : ""}
                 {"\n\n"}This assessment is intended as an AI-assisted screening tool and should be confirmed by a qualified gynecologist.
               </Text>
             </View>

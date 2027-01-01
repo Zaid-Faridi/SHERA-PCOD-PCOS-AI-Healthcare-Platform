@@ -1,11 +1,9 @@
 import joblib
 import os
 
-model_dir = "models"
-tabular_features_path = os.path.join(model_dir, "tabular_features.pkl")
-
-if os.path.exists(tabular_features_path):
-    features = joblib.load(tabular_features_path)
-    print("Features:", features)
-else:
-    print("Features file not found")
+for name in ("profile", "full"):
+    path = os.path.join("models", f"clinical_{name}.pkl")
+    if os.path.exists(path):
+        print(name, list(joblib.load(path).feature_names_in_))
+    else:
+        print(path, "not found")

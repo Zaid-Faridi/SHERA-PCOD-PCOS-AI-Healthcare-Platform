@@ -43,11 +43,11 @@ Built with a premium, modern, and calming UI, SHEra combines daily health tracki
 ### 1. 🤖 AI Diagnostic Hub
 SHEra estimates PCOS risk from clinical history and optional lab values. An ultrasound scan can be added and is read separately.
 
-*   **Clinical Analysis (Tabular Random Forest):** Evaluates a 41-feature clinical matrix.
+*   **Clinical Analysis (Random Forest):** One model uses only the 12 profile answers. A second one is used when follicle counts for both ovaries are entered.
 *   **Symptom Mapping:** Tracks physical symptoms (acne, hair loss, hirsutism, weight gain) and cycle regularity.
 *   **Hormonal Metrics:** Evaluates hormonal balances (FSH, LH, AMH).
 *   **Vitals:** Incorporates blood pressure, glucose, and body metrics (BMI, Waist:Hip Ratio).
-*   **Lab Report Integration:** Users can optionally input exact clinical lab metrics. Unprovided or missing features are passed as `NaN` and dynamically imputed at inference time using the scikit-learn `Pipeline` and `SimpleImputer(strategy='median')` learned strictly from the training distribution, preventing data leakage and handling sparse inputs.
+*   **Lab Report Integration:** Users can enter follicle counts and lab values. Lab values only count together with both follicle counts, and the result says so when they were not used.
 *   **Ultrasound Reading:** Sorts a scan into one of three answers: `infected` (shown as "Polycystic pattern seen"), `uninfected` ("Polycystic pattern not seen") or `other` ("Scan could not be read").
 *   **Separate Results:** The scan reading never changes the risk score. The clinical records and the scans come from different people, so there is no evidence for how to combine them.
 *   **Severity-Tiered Risk Levels:** Classifies screening outputs into non-diagnostic risk categories (`Higher risk - consult a doctor`, `Moderate risk`, `Low risk - monitor`, `Minimal risk`).
@@ -146,7 +146,7 @@ SHEra utilizes a **Microservices-inspired Dual-Backend Architecture** to ensure 
 *   **Machine Learning:** TensorFlow/Keras, Scikit-Learn
 *   **Data Processing:** Pandas, NumPy, OpenCV (cv2)
 *   **Models & Artifacts:**
-    *   **Tabular Pipeline:** `models/tabular_model.pkl` (`SimpleImputer` + balanced `RandomForestClassifier`), `models/tabular_features.pkl`, `models/tabular_metrics.json`
+    *   **Clinical Models:** `models/clinical_profile.pkl`, `models/clinical_full.pkl`, `models/tabular_metrics.json`
     *   **Ultrasound Reader:** `ultrasound.py`, `models/ultrasound_backbone.keras` (MobileNetV2), `models/ultrasound_head.npz`, `models/ultrasound_metrics.json`
     *   **Not used by the app:** `models/image_model.*`, `models/class_names.json`, `models/image_metrics.json`, `train_custom_cnn.py`, `train_image.py` and `train_transfer_learning.py` belong to the earlier model, which was trained on unsuitable images (see limitation 2)
 
@@ -154,27 +154,20 @@ SHEra utilizes a **Microservices-inspired Dual-Backend Architecture** to ensure 
 
 ## 📈 Model Performance & Metrics
 
-Model metrics are exported automatically during training to `models/tabular_metrics.json` and `models/image_metrics.json`.
+Model metrics are exported automatically during training to `models/tabular_metrics.json` and `models/ultrasound_metrics.json`.
 
-### 1. Clinical Tabular Model (Random Forest Pipeline)
-- **Architecture:** scikit-learn `Pipeline` composed of `SimpleImputer(strategy='median')` followed by `RandomForestClassifier(n_estimators=100, class_weight='balanced', random_state=42)`.
-- **Holdout Test Set Performance (20% Stratified Split):**
-  - **Accuracy:** `90.83%` (99/109 correct)
-  - **ROC-AUC Score:** `0.9414`
-  - **PCOS Positive Class (1):** Precision: `0.8824`, Recall: `0.8333`, F1-Score: `0.8571` (Support: 36)
-  - **Normal Class (0):** Precision: `0.9200`, Recall: `0.9452`, F1-Score: `0.9324` (Support: 73)
-  - **Confusion Matrix:** 69 True Negatives, 4 False Positives, 6 False Negatives, 30 True Positives.
-- **5-Fold Stratified Cross-Validation:**
-  - **Mean ROC-AUC:** `0.9607 ± 0.0121`
-  - **Mean Recall:** `0.8475 ± 0.0797`
-- **Top Predictive Features (Gini Importance):**
-  1. `Follicle No. (R)`: `17.17%`
-  2. `Follicle No. (L)`: `13.44%`
-  3. `hair growth(Y/N)`: `5.52%`
-  4. `Cycle(R/I)`: `4.74%`
-  5. `weight gain(Y/N)`: `4.62%`
-  6. `Fast food (Y/N)`: `3.81%`
-  7. `Skin darkening (Y/N)`: `3.48%`
+### 1. Clinical Models
+- **Data:** 541 patients, 177 with PCOS. Always answering "no PCOS" would score `67.3%` accuracy.
+- **Method:** median imputation and a random forest (300 trees, balanced classes), tested with 5-fold cross-validation repeated 5 times. Each test uses only the values a user would enter.
+
+| What the user enters | ROC-AUC | Accuracy | PCOS cases found | Wrongly flagged | PCOS rated "Minimal" |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Profile only | `0.883` | `82.3%` | `77.1%` | `15.2%` | `10.8%` |
+| Profile and follicle counts | `0.950` | `89.2%` | `84.3%` | `8.4%` | `6.0%` |
+| Profile, follicle counts and lab values | `0.954` | `88.9%` | `84.5%` | `9.0%` | `4.1%` |
+
+- **Why there are two models:** an earlier model trained on all 41 columns scored about 90%, but the app does not collect most of them. With only the profile filled in, it found about 35% of PCOS cases.
+- **Blood tests without follicle counts** did not improve the result, so they are not used on their own.
 
 ### 2. Ultrasound Reader
 - **Data:** 270 grayscale scans from one machine (116 polycystic, 144 dominant follicle, 10 plain normal) from [Borna et al. 2025](https://github.com/HananSaadat/ovarian_ultrasound_dataset), CC BY 4.0 ([paper](https://doi.org/10.3389/fphys.2025.1520898)). Dominant follicle and plain normal scans together form `uninfected`.
@@ -202,7 +195,8 @@ These figures are slightly optimistic because the image preparation and network 
 1. **One Ultrasound Machine:** The reader was trained and tested on scans from one machine at one source. Scans from other machines are usually answered with `other`. It has not been tested on new patients from another hospital.
 2. **Unsuitable Local Images:** `Dataset/` and `test-data/` are not used. Of 11,784 images, 3,996 are unique, and the 5,000 "noninfected" files are altered copies of about four scans, some of which also appear as "infected".
 3. **Few Plain Normal Scans:** Only 10 were usable, so "pattern not seen" is the weaker answer and does not rule out PCOS.
-4. **Sparse / Missing Clinical Inputs:** When fewer than 4 clinical inputs are provided, the tabular model defaults to median-imputed values from the training cohort. While safe and non-crashing, the platform flags these results with a "limited input, low reliability" notice.
+4. **Clinical Data:** All 541 patients come from one dataset, and the models have not been tested on new patients. The profile model misses about 1 in 4 PCOS cases. The dataset asks about fast food; the app uses "High sugar diet" for it.
+5. **Few Answers:** When fewer than 4 of a model's inputs are given, the rest are filled with typical values and the result is marked as limited.
 
 ---
 
@@ -255,7 +249,7 @@ To reproduce or update the trained models:
 cd pcos-pcod-ai-project
 source venv/bin/activate  # or active Python environment
 
-# 1. Retrain Tabular Random Forest Pipeline with 5-fold CV & metrics export:
+# 1. Retrain and test both clinical models (about 20 seconds):
 python3 train_tabular.py
 
 # 2. Retrain the ultrasound reader (about 3 minutes on an Apple M4).
