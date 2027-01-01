@@ -335,6 +335,20 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
           </div>
         </div>
 
+        {(error || (userId && loaded && localCycles.length > 0)) && (
+          <div style={{ display: 'grid', gap: 12, marginBottom: 20 }}>
+            {error && (
+              <div role="alert" style={{ padding: '14px 18px', borderRadius: 14, background: '#FFE4E6', color: '#9F1239', fontWeight: 600 }}>{error}</div>
+            )}
+            {userId && loaded && localCycles.length > 0 && (
+              <div style={{ padding: '14px 18px', borderRadius: 14, background: 'white', color: '#1A0A2E', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>This browser has {localCycles.length} period{localCycles.length === 1 ? '' : 's'} logged without an account. Add them only if they are yours.</span>
+                <button type="button" className="aura-button" disabled={busy} onClick={importLocalCycles}>Add to my account</button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ════════════════
             PREMIUM TABS
             ════════════════ */}
@@ -945,20 +959,6 @@ const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
           </aside>
         </div>
       </section>
-
-      {(error || (userId && loaded && localCycles.length > 0)) && (
-        <div style={{ maxWidth: 1280, margin: '0 auto', padding: '0 clamp(20px,4vw,56px) 20px', display: 'grid', gap: 12 }}>
-          {error && (
-            <div role="alert" style={{ padding: '14px 18px', borderRadius: 14, background: '#FFE4E6', color: '#9F1239', fontWeight: 600 }}>{error}</div>
-          )}
-          {userId && loaded && localCycles.length > 0 && (
-            <div style={{ padding: '14px 18px', borderRadius: 14, background: 'white', color: '#1A0A2E', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>This browser has {localCycles.length} period{localCycles.length === 1 ? '' : 's'} logged without an account. Add them only if they are yours.</span>
-              <button type="button" className="aura-button" disabled={busy} onClick={importLocalCycles}>Add to my account</button>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Responsive */}
       <style>{`
