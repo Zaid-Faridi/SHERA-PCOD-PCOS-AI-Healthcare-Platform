@@ -1,0 +1,89 @@
+process.env.NODE_ENV = 'test';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const request = require('supertest');
+const app = require('../server');
+const User = require('../models/User');
+const Doctor = require('../models/Doctor');
+const HealthData = require('../models/HealthData');
+const CommunityPost = require('../models/Community');
+const { setupTestDb, cleanTestDb, closeTestDb, generateToken } = require('./setup');
+
+test('Account deletion and session revocation', async (t) => {
+  const password = 'password123';
+  const bearer = (token) => ({ Authorization: `Bearer ${token}` });
+  const cleanup = async () => {
+    await CommunityPost.deleteMany({ title: /^Account test/ });
+    await Doctor.deleteMany({ name: /^Account Test/ });
+    await cleanTestDb();
+  };
+
+  t.before(async () => {
+    await setupTestDb('pcos-test-account');
+    await cleanup();
+  });
+
+  t.after(async () => {
+    await cleanup();
+    await closeTestDb();
+  });
+
+  await t.test('Changing the password revokes old tokens but not the new one', async () => {
+    const user = await User.create({ name: 'Session', email: 'session@test.com', password });
+    const oldToken = generateToken(user._id);
+    const profile = (token) => request(app).get('/api/users/profile').set(bearer(token));
+    assert.equal((await profile(oldToken)).status, 200);
+
+    const renamed = await request(app).put('/api/users/profile').set(bearer(oldToken)).send({ name: 'Renamed' });
+    assert.equal(renamed.status, 200);
+    assert.equal((await profile(oldToken)).status, 200, 'other profile edits must not sign the user out');
+
+    const changed = await request(app)
+      .put('/api/users/profile')
+      .set(bearer(oldToken))
+      .send({ currentPassword: password, password: 'newPassword123' });
+    assert.equal(changed.status, 200);
+    assert.equal((await profile(oldToken)).status, 401);
+    assert.equal((await profile(changed.body.token)).status, 200);
+
+    const login = await request(app).post('/api/users/login').send({ email: user.email, password: 'newPassword123' });
+    assert.equal((await profile(login.body.token)).status, 200);
+  });
+
+  await t.test('Deleting an account removes all of its data and keeps everyone else\'s', async () => {
+    const leaver = await User.create({ name: 'Leaver', email: 'leaver@test.com', password });
+    const other = await User.create({ name: 'Other', email: 'other@test.com', password });
+    const token = generateToken(leaver._id);
+    const post = (user, extra) => CommunityPost.create({ title: 'Account test', content: 'x', category: 'Support', user, ...extra });
+    await HealthData.getOrCreate(leaver._id);
+    const own = await post(leaver._id);
+    const kept = await post(other._id, {
+      likes: [leaver._id, other._id],
+      comments: [{ user: leaver._id, content: 'mine' }, { user: other._id, content: 'theirs' }]
+    });
+    const makeDoctor = (name, reviews) => Doctor.create({
+      name, reviews, rating: 3, specialty: 'Gynecologist',
+      location: { address: 'a', city: 'b', state: 'c', zipCode: '1' }
+    });
+    const shared = await makeDoctor('Account Test Shared', [{ user: leaver._id, rating: 1 }, { user: other._id, rating: 5 }]);
+    const sole = await makeDoctor('Account Test Sole', [{ user: leaver._id, rating: 3 }]);
+
+    const res = await request(app).delete('/api/users/me').set(bearer(token)).send({ currentPassword: password });
+    assert.equal(res.status, 200);
+
+    assert.equal(await User.findById(leaver._id), null);
+    assert.equal(await HealthData.findOne({ user: leaver._id }), null);
+    assert.equal(await CommunityPost.findById(own._id), null);
+    const keptPost = await CommunityPost.findById(kept._id);
+    assert.deepEqual(keptPost.comments.map(c => c.content), ['theirs']);
+    assert.deepEqual(keptPost.likes.map(String), [String(other._id)]);
+    const sharedAfter = await Doctor.findById(shared._id);
+    assert.equal(sharedAfter.reviews.length, 1);
+    assert.equal(sharedAfter.rating, 5);
+    assert.equal((await Doctor.findById(sole._id)).rating, 0);
+
+    const after = await request(app).get('/api/health/data').set(bearer(token));
+    assert.equal(after.status, 401, 'a deleted user\'s token must stop working');
+    assert.equal(await HealthData.findOne({ user: leaver._id }), null);
+  });
+});

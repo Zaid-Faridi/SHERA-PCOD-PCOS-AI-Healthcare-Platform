@@ -27,6 +27,11 @@ const UserSchema = new mongoose.Schema({
     enum: ['user', 'admin'],
     default: 'user'
   },
+  // Embedded in login tokens; increasing it signs the user out everywhere
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
   age: {
     type: Number,
     min: 12,

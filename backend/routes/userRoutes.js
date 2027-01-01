@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const HealthData = require('../models/HealthData');
+const CommunityPost = require('../models/Community');
+const Doctor = require('../models/Doctor');
 const { verifyToken, generateToken } = require('../middleware/auth');
 const {
   validateRegister,
@@ -42,7 +44,7 @@ router.post('/register', validateRegister, async (req, res) => {
       email: user.email,
       age: user.age,
       bmi: user.bmi,
-      token: generateToken(user._id)
+      token: generateToken(user._id, user.tokenVersion)
     });
   } catch (error) {
     console.error('Registration error:', error);
@@ -80,7 +82,7 @@ router.post('/login', validateLogin, async (req, res) => {
       email: user.email,
       age: user.age,
       bmi: user.bmi,
-      token: generateToken(user._id)
+      token: generateToken(user._id, user.tokenVersion)
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -153,6 +155,7 @@ router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
 
       if (isChangingPassword) {
         user.password = password;
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
         passwordChanged = true;
       }
     }
@@ -181,7 +184,7 @@ router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
 
     // Only issue a new token if the password changed
     if (passwordChanged) {
-      response.token = generateToken(updatedUser._id);
+      response.token = generateToken(updatedUser._id, updatedUser.tokenVersion);
     }
 
     res.json(response);
@@ -195,7 +198,7 @@ router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
 });
 
 // @route   DELETE /api/users/me
-// @desc    Permanently delete own user account and associated health data
+// @desc    Permanently delete own account, health data, community activity and doctor reviews
 // @access  Private
 router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
   try {
@@ -210,13 +213,29 @@ router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
       return res.status(401).json({ message: 'Invalid current password' });
     }
 
-    // Delete associated HealthData records first
-    await HealthData.deleteMany({ user: req.userId });
+    // Delete the user's data first and the account last, so a failure part way
+    // through can be retried
+    await HealthData.deleteMany({ user: user._id });
+    await CommunityPost.deleteMany({ user: user._id });
+    await CommunityPost.updateMany(
+      { $or: [{ 'comments.user': user._id }, { likes: user._id }] },
+      { $pull: { comments: { user: user._id }, likes: user._id } },
+      { timestamps: false }
+    );
+
+    const reviewedDoctors = await Doctor.find({ 'reviews.user': user._id });
+    for (const doctor of reviewedDoctors) {
+      doctor.reviews = doctor.reviews.filter(review => !user._id.equals(review.user));
+      doctor.rating = doctor.reviews.length
+        ? doctor.reviews.reduce((sum, review) => sum + review.rating, 0) / doctor.reviews.length
+        : 0;
+      await doctor.save();
+    }
 
     // Delete user account
     await User.findByIdAndDelete(req.userId);
 
-    res.json({ message: 'Account and associated health records permanently deleted' });
+    res.json({ message: 'Account and all associated data permanently deleted' });
   } catch (error) {
     console.error('Delete account error:', error);
     res.status(500).json({ message: 'Server error deleting account' });

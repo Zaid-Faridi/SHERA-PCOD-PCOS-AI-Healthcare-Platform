@@ -239,7 +239,7 @@ router.post('/save-diagnostic', verifyToken, (req, res) => {
 // @access  Private
 router.get('/export', verifyToken, async (req, res) => {
   try {
-    const user = await User.findById(req.userId).select('-password');
+    const user = await User.findById(req.userId).select('-password -tokenVersion');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }

@@ -309,7 +309,7 @@ SHEra prioritizes health data security and patient autonomy:
 *   **No images are saved to disk** during inference. They are never permanently stored, logged, or retained for subsequent training.
 *   File uploads are hard-capped at 10 MB (`MAX_CONTENT_LENGTH = 10 * 1024 * 1024`).
 *   **Patient Data Export:** Authenticated users can export and download their complete profile and health records as JSON at any time via `GET /api/health/export`.
-*   **Account & Data Deletion:** Users have the right to be forgotten. An authenticated user can permanently erase their account and all associated health tracking history via `DELETE /api/users/me` with password re-authentication.
+*   **Account & Data Deletion:** Users have the right to be forgotten. An authenticated user can permanently erase their account, health history, community posts, comments, likes and doctor reviews via `DELETE /api/users/me` with password re-authentication.
 
 ---
 

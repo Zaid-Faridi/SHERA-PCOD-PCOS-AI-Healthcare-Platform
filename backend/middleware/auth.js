@@ -1,12 +1,24 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 
 /**
+ * Checks that a decoded token belongs to an existing user and was issued since
+ * their last password change. Tokens without a version count as version 0.
+ */
+const isSessionActive = async (decoded) => {
+  if (!mongoose.isValidObjectId(decoded.id)) return false;
+  const user = await User.findById(decoded.id).select('tokenVersion');
+  return Boolean(user) && (user.tokenVersion || 0) === (decoded.tokenVersion || 0);
+};
+
+/**
  * Middleware to strictly verify JWT token.
- * Rejects missing, malformed, or expired tokens with HTTP 401.
+ * Rejects missing, malformed, expired, or revoked tokens with HTTP 401.
  * Attaches decoded user ID to req.userId.
  */
-const verifyToken = (req, res, next) => {
+const verifyToken = async (req, res, next) => {
+  let decoded;
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader) {
@@ -28,16 +40,26 @@ const verifyToken = (req, res, next) => {
       return res.status(500).json({ message: 'Internal server configuration error' });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
     if (!decoded || !decoded.id) {
       return res.status(401).json({ message: 'Not authorized, invalid token payload' });
     }
 
-    req.userId = decoded.id;
-    next();
   } catch (error) {
     return res.status(401).json({ message: 'Not authorized, token failed' });
   }
+
+  try {
+    if (!(await isSessionActive(decoded))) {
+      return res.status(401).json({ message: 'Session expired, please log in again' });
+    }
+  } catch (error) {
+    // A database failure is a server error, not an invalid login
+    return next(error);
+  }
+
+  req.userId = decoded.id;
+  next();
 };
 
 /**
@@ -61,14 +83,14 @@ const requireAdmin = async (req, res, next) => {
  * If valid Bearer token is present, sets req.userId.
  * If no token or invalid, proceeds without setting req.userId.
  */
-const optionalAuth = (req, res, next) => {
+const optionalAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       if (token && process.env.JWT_SECRET) {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        if (decoded && decoded.id) {
+        if (decoded && decoded.id && await isSessionActive(decoded)) {
           req.userId = decoded.id;
         }
       }
@@ -83,12 +105,13 @@ const optionalAuth = (req, res, next) => {
 /**
  * Generates a signed JWT token with configurable expiration.
  * @param {string|mongoose.Types.ObjectId} id
+ * @param {number} [tokenVersion] - The user's current tokenVersion
  */
-const generateToken = (id) => {
+const generateToken = (id, tokenVersion = 0) => {
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET environment variable is required to generate tokens');
   }
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+  return jwt.sign({ id, tokenVersion }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d'
   });
 };
