@@ -70,6 +70,29 @@ test('Account deletion and session revocation', async (t) => {
     assert.deepEqual(data.body.profile, { ...profile, age: 26, weight: 62.5, height: 160 });
   });
 
+  await t.test('Cycles can be added and deleted only by their owner', async () => {
+    const owner = await User.create({ name: 'Cycle Owner', email: 'cycle@test.com', password });
+    const other = await User.create({ name: 'Cycle Other', email: 'cycle2@test.com', password });
+    const asOwner = bearer(generateToken(owner._id));
+    await HealthData.getOrCreate(other._id);
+
+    const added = await request(app).post('/api/health/cycle').set(asOwner)
+      .send({ startDate: '2026-01-05', endDate: '', mood: '', symptoms: ['Acne'], notes: 'ok' });
+    assert.equal(added.status, 201);
+    assert.equal(added.body.cycleData.length, 1);
+    assert.equal(added.body.cycleData[0].startDate, '2026-01-05T00:00:00.000Z');
+    assert.deepEqual(added.body.symptoms, [], 'must not invent a severity for cycle symptoms');
+
+    const url = `/api/health/cycle/${added.body.cycleData[0]._id}`;
+    assert.equal((await request(app).delete(url)).status, 401);
+    assert.equal((await request(app).delete(url).set(bearer(generateToken(other._id)))).status, 404);
+    assert.equal((await request(app).delete('/api/health/cycle/nope').set(asOwner)).status, 404);
+
+    const deleted = await request(app).delete(url).set(asOwner);
+    assert.equal(deleted.status, 200);
+    assert.equal(deleted.body.cycleData.length, 0);
+  });
+
   await t.test('Deleting an account removes all of its data and keeps everyone else\'s', async () => {
     const leaver = await User.create({ name: 'Leaver', email: 'leaver@test.com', password });
     const other = await User.create({ name: 'Other', email: 'other@test.com', password });

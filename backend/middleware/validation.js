@@ -135,7 +135,8 @@ const validateCycle = [
     .isIn(['excellent', 'good', 'neutral', 'poor', 'very-poor']).withMessage('mood must be one of: excellent, good, neutral, poor, very-poor'),
   body('notes')
     .optional()
-    .isString().withMessage('notes must be a string'),
+    .isString().withMessage('notes must be a string')
+    .isLength({ max: 500 }).withMessage('notes must be at most 500 characters'),
   handleValidationErrors
 ];
 

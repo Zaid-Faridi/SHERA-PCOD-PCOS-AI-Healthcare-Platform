@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const HealthData = require('../models/HealthData');
 const User = require('../models/User');
@@ -30,34 +31,51 @@ router.get('/data', verifyToken, async (req, res) => {
 router.post('/cycle', verifyToken, validateCycle, async (req, res) => {
   try {
     const { startDate, endDate, symptoms, mood, notes } = req.body;
-    const healthData = await HealthData.getOrCreate(req.userId);
+    await HealthData.getOrCreate(req.userId);
 
-    healthData.cycleData.push({
-      startDate: new Date(startDate),
-      endDate: endDate ? new Date(endDate) : undefined,
-      symptoms: symptoms || [],
-      mood,
-      notes
-    });
-
-    if (symptoms && Array.isArray(symptoms)) {
-      symptoms.forEach(symptom => {
-        const existingSymptom = healthData.symptoms.find(s => s.name === symptom);
-        if (!existingSymptom) {
-          healthData.symptoms.push({
-            name: symptom,
-            severity: 5,
-            date: new Date()
-          });
+    const healthData = await HealthData.findOneAndUpdate(
+      { user: req.userId },
+      {
+        $push: {
+          cycleData: {
+            startDate: new Date(startDate),
+            endDate: endDate ? new Date(endDate) : undefined,
+            symptoms: symptoms || [],
+            mood: mood || undefined,
+            notes
+          }
         }
-      });
-    }
+      },
+      { new: true }
+    );
 
-    await healthData.save();
     res.status(201).json(healthData);
   } catch (error) {
     console.error('Add cycle data error:', error);
     res.status(500).json({ message: 'Server error saving cycle data' });
+  }
+});
+
+// @route   DELETE /api/health/cycle/:id
+// @desc    Delete one of the user's cycles
+// @access  Private
+router.delete('/cycle/:id', verifyToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const healthData = mongoose.isValidObjectId(id) && await HealthData.findOneAndUpdate(
+      { user: req.userId, 'cycleData._id': id },
+      { $pull: { cycleData: { _id: id } } },
+      { new: true }
+    );
+
+    if (!healthData) {
+      return res.status(404).json({ message: 'Cycle not found' });
+    }
+
+    res.json(healthData);
+  } catch (error) {
+    console.error('Delete cycle error:', error);
+    res.status(500).json({ message: 'Server error deleting cycle' });
   }
 });
 

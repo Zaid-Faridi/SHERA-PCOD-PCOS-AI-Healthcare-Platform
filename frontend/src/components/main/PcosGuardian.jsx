@@ -55,6 +55,7 @@ const SHEraApp = () => {
     // Do not leave health details on screen for the next person
     setUserData(EMPTY_PROFILE);
     setRiskAssessment(null);
+    setCycleData({ startDate: '', endDate: '', symptoms: [], mood: '' });
     setActiveTab('home');
   };
 
@@ -119,7 +120,6 @@ const SHEraApp = () => {
     }
   };
   const [imageFile, setImageFile] = useState(null);
-  const [symptoms, setSymptoms] = useState([]);
   const [cycleData, setCycleData] = useState({
     startDate: '',
     endDate: '',
@@ -254,10 +254,8 @@ const SHEraApp = () => {
           <Tracker
             cycleData={cycleData}
             setCycleData={setCycleData}
-            symptoms={symptoms}
-            setSymptoms={setSymptoms}
             symptomOptions={symptomOptions}
-            setActiveTab={setActiveTab}
+            currentUser={currentUser}
           />
         )}
         {activeTab === 'resources' && <Resources setActiveTab={setActiveTab} />}
