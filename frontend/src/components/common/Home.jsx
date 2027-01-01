@@ -213,7 +213,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
   /* Impact metrics */
   const metrics = [
     { value: 10000, suffix: '+', label: 'Women Empowered', icon: '👩', color: '#E11D48' },
-    { value: 92,    suffix: '%', label: 'Detection Accuracy', icon: '📊', color: '#A855F7' },
+    { value: 541,   suffix: '', label: 'Patient Records Studied', icon: '📊', color: '#A855F7' },
     { value: 50,    suffix: '+', label: 'Expert Specialists', icon: '🩺', color: '#059669' },
     { value: 24,    suffix: '/7', label: 'AI Support',        icon: '✨', color: '#D97706' },
   ];
@@ -301,7 +301,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
             {[
               { label: 'Clinical Grade AI', icon: '🛡️' },
-              { label: 'Privacy Encrypted', icon: '🔒' },
+              { label: 'Private Account', icon: '🔒' },
               { label: 'Specialist Network', icon: '🌐' },
             ].map((b, i) => (
               <div key={i} style={{
@@ -411,7 +411,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
               {[
                 { icon: '📍', label: 'Smart Tracking', sub: 'Cycle & symptoms' },
-                { icon: '🤖', label: 'AI Predictions', sub: 'Accurate insights' },
+                { icon: '🤖', label: 'AI Predictions', sub: 'Risk screening' },
                 { icon: '📋', label: 'Personalized Plans', sub: 'Just for you' },
                 { icon: '💬', label: 'Expert Support', sub: 'Anytime, anywhere' },
               ].map((f, i) => (
@@ -630,9 +630,8 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             </h2>
 
             <p style={{ color: 'rgba(255,255,255,0.78)', fontSize: '1rem', lineHeight: 1.7, maxWidth: 520, marginBottom: 32 }}>
-              The SHEra ecosystem is built on the latest clinical datasets and ultrasound
-              imaging analysis to provide you with a comprehensive risk profile, long before
-              symptoms manifest.
+              SHEra uses a model trained on clinical records to estimate your PCOS risk from
+              your symptoms, measurements and lab values, so you know when to talk to a doctor.
             </p>
 
             <button
@@ -690,8 +689,8 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
               textAlign: 'center',
             }}>
               <div style={{ fontSize: '1.4rem', marginBottom: 4 }}>📈</div>
-              AI Health Score<br />
-              <span style={{ fontSize: '1.2rem', fontWeight: 900 }}>92%</span>
+              AI Risk Screening<br />
+              Not a diagnosis
             </div>
           </div>
         </div>

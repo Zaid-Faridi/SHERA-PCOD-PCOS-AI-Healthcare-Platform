@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Doctor = require('../models/Doctor');
-const { verifyToken } = require('../middleware/auth');
+const { verifyToken, requireAdmin } = require('../middleware/auth');
 
 // @route   GET /api/doctors
 // @desc    Get all doctors
@@ -132,9 +132,9 @@ router.post('/:id/reviews', verifyToken, async (req, res) => {
 });
 
 // @route   POST /api/doctors
-// @desc    Add a new doctor (admin only in a real app)
-// @access  Public (for demo purposes)
-router.post('/', async (req, res) => {
+// @desc    Add a new doctor
+// @access  Admin
+router.post('/', verifyToken, requireAdmin, async (req, res) => {
   try {
     const {
       name,

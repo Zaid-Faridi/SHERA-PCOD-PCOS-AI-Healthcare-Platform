@@ -1,5 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { apiRequest } from '../../api';
+import { ULTRASOUND_ENABLED } from '../../config';
+import { buildClinicalFeatures } from '../../utils/healthUtils';
 
 /* ─────────────────────────────────────────────────
    ICON SYSTEM
@@ -166,7 +168,7 @@ const STEPS = [
    MAIN ONBOARDING COMPONENT
    All original state and logic preserved exactly.
    ───────────────────────────────────────────────── */
-const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRiskAssessment }) => {
+const Onboarding = ({ setActiveTab, userData, setUserData, imageFile, setImageFile, setRiskAssessment }) => {
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const fileInputRef = useRef(null);
@@ -181,7 +183,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
     condition:         'unknown',
     familyHistory:     false,
     lifestyleFactors:  [],
-    symptoms:          []
+    symptoms:          [],
+    ...userData
   });
 
   /* ══ ORIGINAL OPTIONS — UNTOUCHED ══ */
@@ -193,8 +196,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
 
   const symptomOptions = [
     'Irregular periods','Heavy bleeding','Acne','Weight gain',
-    'Hair loss','Excess hair growth','Fatigue','Mood swings',
-    'Pelvic pain','Headaches','None of the above'
+    'Hair loss','Excess hair growth','Skin darkening','Fatigue',
+    'Mood swings','Pelvic pain','Headaches','None of the above'
   ];
 
   /* ══ ORIGINAL HANDLERS — UNTOUCHED ══ */
@@ -220,6 +223,12 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
     if (step === 1) {
       if (!formData.name.trim() || !formData.age || !formData.weight || !formData.height) {
         alert("Please fill out all About You details before proceeding.");
+        return;
+      }
+      const limits = [['Age', formData.age, 12, 80], ['Weight (kg)', formData.weight, 30, 200], ['Height (cm)', formData.height, 120, 220]];
+      const invalid = limits.find(([, value, min, max]) => !(Number(value) >= min && Number(value) <= max));
+      if (invalid) {
+        alert(`${invalid[0]} must be between ${invalid[2]} and ${invalid[3]}.`);
         return;
       }
     } else if (step === 2) {
@@ -248,21 +257,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
     setIsAnalyzing(true);
     
     try {
-      const payload = {
-        " Age (yrs)": formData.age,
-        "Weight (Kg)": formData.weight,
-        "Height(Cm) ": formData.height,
-        "BMI": formData.weight / ((formData.height/100) * (formData.height/100)),
-        "Blood Group": 11,
-        "Cycle(R/I)": formData.symptoms?.includes('Irregular periods') ? 4 : 2,
-        "Weight gain(Y/N)": formData.symptoms?.includes('Weight gain') ? 1 : 0,
-        "hair growth(Y/N)": formData.symptoms?.includes('Excess hair growth') ? 1 : 0,
-        "Hair loss(Y/N)": formData.symptoms?.includes('Hair loss') ? 1 : 0,
-        "Pimples(Y/N)": formData.symptoms?.includes('Acne') ? 1 : 0,
-        "Fast food (Y/N)": formData.lifestyleFactors?.includes('High sugar diet') ? 1 : 0,
-        "Reg.Exercise(Y/N)": formData.lifestyleFactors?.includes('Regular exercise') ? 1 : 0
-      };
-      
+      const payload = buildClinicalFeatures(formData);
+
       const payloadData = new FormData();
       if (imageFile) {
         payloadData.append('file', imageFile);
@@ -274,20 +270,18 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
         body: payloadData
       });
 
-      let riskLevel = "Low";
-      if (data.risk_score > 70) riskLevel = "High";
-      else if (data.risk_score > 30) riskLevel = "Moderate";
-
       const finalResult = {
         score: Math.round(data.risk_score),
         tabular_score: Math.round(data.tabular_risk),
-        image_score: Math.round(data.image_risk),
-        level: riskLevel,
+        image_score: data.image_risk != null ? Math.round(data.image_risk) : null,
+        level: data.severity,
         diagnosis: data.diagnosis,
         severity: data.severity,
         confidence: data.confidence,
         image_provided: data.image_provided,
         limited_input: data.limited_input,
+        image_confidence_note: data.image_confidence_note || "",
+        heatmap_image: data.heatmap_image || null,
         recommendation: data.message,
         formData: formData
       };
@@ -410,7 +404,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                 border: '1px solid rgba(255,255,255,0.25)',
                 fontSize: '0.7rem', fontWeight: 700, color: 'white', letterSpacing: '0.05em',
               }}>
-                <Ic n="lock" s={11} c="white"/> End-to-End Encrypted
+                <Ic n="lock" s={11} c="white"/> Private to your account
               </div>
 
               <h1 style={{
@@ -423,7 +417,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                 color: 'rgba(255,255,255,0.82)', fontSize: '0.9rem',
                 lineHeight: 1.65, maxWidth: 380,
               }}>
-                Help us understand your health better. Your information is encrypted
+                Help us understand your health better. Your information is private
                 and used only for personalized AI-powered insights.
               </p>
             </div>
@@ -740,7 +734,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                           AI is analyzing your profile...
                         </div>
                         <div style={{ fontSize: '0.9rem', color: '#9B6B8A' }}>
-                          Evaluating clinical symptoms {imageFile && "and ultrasound image "}with dual models.
+                          Evaluating your clinical profile{imageFile && " and ultrasound image"}.
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'center', marginTop: 10 }}>
@@ -789,12 +783,12 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                           }}/>
                         </div>
                         <p style={{ fontSize: '0.8rem', color: '#6B2A5F' }}>
-                          {readinessPct === 100 ? '✨ Your profile is complete and ready for AI analysis!' : 'Complete more fields for better AI accuracy.'}
+                          {readinessPct === 100 ? '✨ Your profile is complete and ready for AI analysis!' : 'Complete more fields for a more reliable result.'}
                         </p>
                       </div>
 
                       {/* OPTIONAL ULTRASOUND UPLOAD */}
-                      <div style={{
+                      {ULTRASOUND_ENABLED && <div style={{
                         padding: '20px', borderRadius: 16,
                         background: 'rgba(255,255,255,0.7)',
                         border: '1px dashed rgba(236,72,153,0.3)',
@@ -810,7 +804,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                           </div>
                           <div>
                             <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Optional: Ultrasound Image</div>
-                            <div style={{ fontSize: '0.75rem', color: '#9B6B8A' }}>Increase accuracy with dual-model analysis</div>
+                            <div style={{ fontSize: '0.75rem', color: '#9B6B8A' }}>Include a scan in your assessment</div>
                           </div>
                         </div>
 
@@ -828,7 +822,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                             Select Image
                           </button>
                         )}
-                      </div>
+                      </div>}
 
                       {/* Summary grid */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 12, marginBottom: 24 }}>
@@ -953,7 +947,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.875rem', color: '#1A0A2E', marginBottom: 6 }}>Why do we ask for this information?</div>
                 <p style={{ fontSize: '0.8rem', color: '#6B2A5F', lineHeight: 1.7, margin: 0 }}>
-                  Your health profile allows our dual AI models to generate more accurate PCOS/PCOD predictions
+                  Your health profile allows our AI model to estimate your PCOS/PCOD risk
                   and personalized recommendations tailored specifically to your clinical picture.
                 </p>
               </div>
@@ -964,11 +958,11 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 10 }}>
                 <Ic n="lock" s={14} c="#9B6B8A"/>
                 <span style={{ fontSize: '0.78rem', color: '#9B6B8A', fontWeight: 600 }}>
-                  Your health information is encrypted and securely stored
+                  Your answers are used to estimate your PCOS/PCOD risk
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                {['HIPAA Compliant', 'Privacy First', 'AES-256 Encrypted'].map((t, i) => (
+                {['Screening only', 'Not a diagnosis'].map((t, i) => (
                   <span key={i} style={{
                     padding: '4px 12px', borderRadius: 999, fontSize: '0.68rem', fontWeight: 700,
                     background: 'rgba(236,72,153,0.06)',
@@ -1057,8 +1051,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
             </div>
 
             {[
-              'End-to-End Encryption',
-              'HIPAA Compliant',
+              'Passwords are never stored in plain text',
+              'Saved only when you are logged in',
               'No data shared with third parties',
               'You control your information',
               'Right to deletion on request',

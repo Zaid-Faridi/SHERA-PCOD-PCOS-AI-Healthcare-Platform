@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Font, Image, Svg, Path, Circle, Rect, G, Line, Polyline, Defs, LinearGradient, Stop } from '@react-pdf/renderer';
+import { calculateBMI } from './healthUtils';
 
 const colors = {
   primary: '#7C3AED',
@@ -180,52 +181,48 @@ const getLevelProps = (lvl) => {
   return { color: colors.green, bg: '#D1FAE5' };
 };
 
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+const formatScore = (v) => (isNumber(v) ? `${Math.round(v)}%` : 'N/A');
+const barWidth = (v) => `${Math.max(0, Math.min(100, isNumber(v) ? v : 0))}%`;
+
 export const ClinicalReportPDF = ({ data }) => {
   const d = data || {};
   
-  const patientName = d.patientName || (d.formData && d.formData.name) || "Jane Doe";
-  const age = d.age || (d.formData && d.formData.age ? `${d.formData.age} Years` : "28 Years");
-  const gender = d.gender || "Female";
-  const date = d.date || new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const level = d.level || "Moderate";
-  const score = d.score || 62;
-  const tabular_score = d.tabular_score || 38;
-  const image_score = d.image_score || 100;
-  const confidence = d.confidence || 94;
-  const diagnosis = d.diagnosis || "Moderate risk";
+  // Only show data that was entered by the user or returned by the assessment.
+  // Never substitute sample values here: this report may be handed to a doctor.
+  const form = d.formData || {};
+  const patientName = d.patientName || form.name || "Not provided";
+  const age = form.age ? `${form.age} Years` : "Not provided";
+  const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const level = d.severity || d.level || "Unknown";
+  const score = d.score;
+  const tabular_score = d.tabular_score;
+  const imageProvided = d.image_provided === true && isNumber(d.image_score);
+  const image_score = imageProvided ? d.image_score : null;
+  const diagnosis = d.diagnosis || "Not available";
   const heatmap_image = d.heatmap_image || null;
 
-  const labValues = d.labValues || {
-    "LH (mIU/mL)": { value: "15.2", range: "2 - 12", status: "High" },
-    "FSH (mIU/mL)": { value: "5.3", range: "3 - 10", status: "Normal" },
-    "LH/FSH Ratio": { value: "2.9", range: "< 2", status: "High" },
-    "AMH (ng/mL)": { value: "8.1", range: "1 - 4", status: "High" },
-    "TSH (mIU/L)": { value: "2.6", range: "0.4 - 4.0", status: "Normal" },
-    "Fasting Sugar": { value: "108", range: "70 - 99", status: "Borderline" }
-  };
-  const clinicalFindings = d.clinicalFindings || [
-    { label: "Menstrual Cycle", value: "Irregular", icon: "calendar" },
-    { label: "BMI", value: "28.4 kg/m²", icon: "user" },
-    { label: "Acne", value: "Present", icon: "user" },
-    { label: "Hair Growth", value: "Mild", icon: "user" },
-    { label: "Weight Gain", value: "Yes", icon: "activity" }
+  const symptoms = (form.symptoms || []).filter(s => s !== 'None of the above');
+  const lifestyleFactors = form.lifestyleFactors || [];
+  const bmi = calculateBMI(form.weight, form.height);
+
+  const profile = [
+    { label: "Height", value: form.height ? `${form.height} cm` : "Not provided", icon: "user" },
+    { label: "Weight", value: form.weight ? `${form.weight} kg` : "Not provided", icon: "user" },
+    { label: "BMI", value: bmi !== null ? `${bmi} kg/m²` : "Not provided", icon: "activity" },
+    { label: "Existing diagnosis", value: form.condition === 'pcos' ? 'PCOS' : form.condition === 'pcod' ? 'PCOD' : 'None reported', icon: "clipboard" },
+    { label: "Family history", value: form.familyHistory ? 'Yes' : 'Not reported', icon: "user" }
   ];
-  const factors = d.factors || [
-    { name: "Irregular periods", impact: "High", color: colors.red },
-    { name: "Multiple ovarian follicles", impact: "Very High", color: '#9F1239' },
-    { name: "Elevated AMH", impact: "Medium", color: colors.orange },
-    { name: "Acne", impact: "Medium", color: colors.orange },
-    { name: "Family History", impact: "Low", color: colors.green }
-  ];
-  const recommendations = d.recommendations || [
-    "Consult a Gynecologist for confirmation and treatment guidance.",
-    "Complete hormonal profile for better evaluation.",
-    "Repeat ultrasound after medical advice.",
-    "Maintain a healthy BMI through balanced diet and exercise.",
-    "Exercise at least 150 minutes per week.",
+  const labValues = d.labValues || null;
+  const recommendations = [
+    "Consult a gynecologist for confirmation and treatment guidance.",
+    "Ask your doctor whether hormone tests would be useful.",
+    imageProvided
+      ? "Share your ultrasound scan with your doctor for expert review."
+      : "Ask your doctor whether an ultrasound would be useful.",
+    "Maintain a balanced diet and exercise regularly.",
     "Sleep 7-9 hours daily and manage stress effectively."
   ];
-  const riskFactors = d.riskFactors || ["Irregular Cycle", "Acne", "Weight Gain", "Ultrasound Positive", "Elevated LH/FSH"];
 
   const theme = getLevelProps(level);
 
@@ -245,17 +242,6 @@ export const ClinicalReportPDF = ({ data }) => {
             <Text style={styles.reportTitle}>PCOS/PCOD</Text>
             <Text style={styles.reportSubtitle}>Clinical Assessment Report</Text>
           </View>
-          <View style={styles.qrBox}>
-            <Svg width="40" height="40" viewBox="0 0 40 40">
-              <Rect width="40" height="40" fill={colors.lightGray} />
-              <Rect x="4" y="4" width="8" height="8" fill={colors.darkGray} />
-              <Rect x="28" y="4" width="8" height="8" fill={colors.darkGray} />
-              <Rect x="4" y="28" width="8" height="8" fill={colors.darkGray} />
-              <Rect x="16" y="16" width="12" height="12" fill={colors.darkGray} />
-            </Svg>
-            <Text style={styles.qrText}>Scan to Verify</Text>
-            <Text style={[styles.qrText, { color: colors.textMain, fontFamily: 'Helvetica-Bold' }]}>SHR-{Math.floor(Math.random() * 90000) + 10000}</Text>
-          </View>
         </View>
 
         <View style={styles.patientCard}>
@@ -269,8 +255,8 @@ export const ClinicalReportPDF = ({ data }) => {
           <View style={styles.infoBlock}>
             <View style={styles.infoIcon}><Icon name="gender" color={colors.secondary} size={14}/></View>
             <View style={styles.infoTextCol}>
-              <Text style={styles.infoLabel}>Age / Gender</Text>
-              <Text style={styles.infoValue}>{age} / {gender}</Text>
+              <Text style={styles.infoLabel}>Age</Text>
+              <Text style={styles.infoValue}>{age}</Text>
             </View>
           </View>
           <View style={styles.infoBlock}>
@@ -293,22 +279,18 @@ export const ClinicalReportPDF = ({ data }) => {
           <View style={styles.col2}>
             <View style={styles.heroBox}>
               <View style={[styles.riskBadge, { backgroundColor: theme.bg }]}>
-                <Text style={[styles.riskBadgeText, { color: theme.color }]}>{level.toUpperCase()} RISK DETECTED</Text>
+                <Text style={[styles.riskBadgeText, { color: theme.color }]}>{level.toUpperCase()} RISK</Text>
               </View>
-              <Gauge percentage={score} color={theme.color} />
+              <Gauge percentage={isNumber(score) ? score : 0} color={theme.color} />
               
               <View style={styles.miniCardsRow}>
                 <View style={styles.miniCard}>
-                  <View style={[styles.miniCardCircle, { borderColor: colors.primary }]}><Text style={[styles.miniCardVal, { color: colors.primary }]}>{Math.round(tabular_score)}%</Text></View>
+                  <View style={[styles.miniCardCircle, { borderColor: colors.primary }]}><Text style={[styles.miniCardVal, { color: colors.primary }]}>{formatScore(tabular_score)}</Text></View>
                   <Text style={styles.miniCardLabel}>Clinical{"\n"}Model Score</Text>
                 </View>
                 <View style={styles.miniCard}>
-                  <View style={[styles.miniCardCircle, { borderColor: colors.secondary }]}><Text style={[styles.miniCardVal, { color: colors.secondary }]}>{Math.round(image_score)}%</Text></View>
+                  <View style={[styles.miniCardCircle, { borderColor: colors.secondary }]}><Text style={[styles.miniCardVal, { color: colors.secondary }]}>{formatScore(image_score)}</Text></View>
                   <Text style={styles.miniCardLabel}>Ultrasound{"\n"}Model Score</Text>
-                </View>
-                <View style={styles.miniCard}>
-                  <View style={[styles.miniCardCircle, { borderColor: colors.green }]}><Text style={[styles.miniCardVal, { color: colors.green }]}>{Math.round(confidence)}%</Text></View>
-                  <Text style={styles.miniCardLabel}>Model{"\n"}Confidence</Text>
                 </View>
               </View>
             </View>
@@ -318,31 +300,27 @@ export const ClinicalReportPDF = ({ data }) => {
             <View style={styles.card}>
               <View style={styles.cardTitleRow}>
                 <Icon name="clipboard" color={colors.primary} />
-                <Text style={styles.cardTitle}>Diagnostic Result Summary</Text>
+                <Text style={styles.cardTitle}>Screening Result Summary</Text>
               </View>
               <View style={styles.tableRow}>
                 <Text style={styles.td}>Overall Risk Level</Text>
                 <Text style={[styles.tdBold, { color: theme.color }]}>{level}</Text>
               </View>
               <View style={styles.tableRow}>
-                <Text style={styles.td}>Diagnosis</Text>
+                <Text style={styles.td}>Screening Result</Text>
                 <Text style={[styles.tdBold, { color: colors.primary }]}>{diagnosis}</Text>
               </View>
               <View style={styles.tableRow}>
                 <Text style={styles.td}>Overall Risk Score</Text>
-                <Text style={[styles.tdBold, { color: theme.color }]}>{Math.round(score)}%</Text>
+                <Text style={[styles.tdBold, { color: theme.color }]}>{formatScore(score)}</Text>
               </View>
               <View style={styles.tableRow}>
                 <Text style={styles.td}>Clinical Model Score</Text>
-                <Text style={[styles.tdBold, { color: colors.primary }]}>{Math.round(tabular_score)}%</Text>
+                <Text style={[styles.tdBold, { color: colors.primary }]}>{formatScore(tabular_score)}</Text>
               </View>
               <View style={styles.tableRow}>
                 <Text style={styles.td}>Ultrasound Score</Text>
-                <Text style={[styles.tdBold, { color: colors.secondary }]}>{Math.round(image_score)}%</Text>
-              </View>
-              <View style={[styles.tableRow, { borderBottomWidth: 0 }]}>
-                <Text style={styles.td}>Model Confidence</Text>
-                <Text style={[styles.tdBold, { color: colors.green }]}>{Math.round(confidence)}%</Text>
+                <Text style={[styles.tdBold, { color: colors.secondary }]}>{formatScore(image_score)}</Text>
               </View>
             </View>
 
@@ -352,8 +330,7 @@ export const ClinicalReportPDF = ({ data }) => {
                 <Text style={styles.cardTitle}>AI Interpretation</Text>
               </View>
               <Text style={styles.paragraph}>
-                The assessment indicates a <Text style={{ fontFamily: 'Helvetica-Bold' }}>{level} likelihood</Text> of PCOS/PCOD based on the combination of clinical symptoms, lifestyle information, hormone profile (if provided), and ultrasound image analysis. 
-                {image_score > 70 ? " The ultrasound findings strongly support polycystic ovarian morphology." : ""} 
+                The screening result is <Text style={{ fontFamily: 'Helvetica-Bold' }}>{level} risk</Text>, based on the age, body measurements, symptoms and lifestyle information entered{imageProvided ? ", together with the uploaded ultrasound image." : ". No ultrasound result was included."}
                 {"\n\n"}This assessment is intended as an AI-assisted screening tool and should be confirmed by a qualified gynecologist.
               </Text>
             </View>
@@ -373,19 +350,14 @@ export const ClinicalReportPDF = ({ data }) => {
           <View style={styles.col2}>
             <View style={styles.card}>
               <View style={styles.cardTitleRow}>
-                <Icon name="bar" color={colors.primary} />
-                <Text style={styles.cardTitle}>Why This Result?</Text>
+                <Icon name="user" color={colors.primary} />
+                <Text style={styles.cardTitle}>Patient Profile</Text>
               </View>
-              <View style={styles.tableHeader}>
-                <Text style={styles.th}>Factor</Text>
-                <Text style={[styles.th, { textAlign: 'right' }]}>Impact</Text>
-              </View>
-              {factors.map((f, i) => (
-                <View style={[styles.tableRow, i === factors.length - 1 && { borderBottomWidth: 0 }]} key={i}>
-                  <Text style={styles.td}>{f.name}</Text>
-                  <View style={[styles.badge, { backgroundColor: f.color + '20' }]}>
-                    <Text style={[styles.badgeText, { color: f.color }]}>{f.impact}</Text>
-                  </View>
+              {profile.map((item) => (
+                <View style={styles.findingRow} key={item.label}>
+                  <Icon name={item.icon} size={12} color={colors.textMuted} />
+                  <Text style={styles.findingLabel}>{item.label}</Text>
+                  <Text style={styles.findingValue}>{item.value}</Text>
                 </View>
               ))}
             </View>
@@ -395,15 +367,14 @@ export const ClinicalReportPDF = ({ data }) => {
             <View style={styles.card}>
               <View style={styles.cardTitleRow}>
                 <Icon name="user" color={colors.primary} />
-                <Text style={styles.cardTitle}>Clinical Findings</Text>
+                <Text style={styles.cardTitle}>Reported Symptoms</Text>
               </View>
-              {clinicalFindings.map((cf, i) => (
-                <View style={styles.findingRow} key={i}>
-                  <Icon name={cf.icon} size={12} color={colors.textMuted} />
-                  <Text style={styles.findingLabel}>{cf.label}</Text>
-                  <Text style={styles.findingValue}>{cf.value}</Text>
+              {symptoms.length > 0 ? symptoms.map((symptom) => (
+                <View style={styles.findingRow} key={symptom}>
+                  <Icon name="activity" size={12} color={colors.textMuted} />
+                  <Text style={styles.findingLabel}>{symptom}</Text>
                 </View>
-              ))}
+              )) : <Text style={styles.paragraph}>No symptoms reported.</Text>}
             </View>
           </View>
         </View>
@@ -438,33 +409,14 @@ export const ClinicalReportPDF = ({ data }) => {
           <View style={styles.card}>
             <View style={styles.cardTitleRow}>
               <Icon name="image" color={colors.primary} />
-              <Text style={styles.cardTitle}>Ultrasound Findings</Text>
+              <Text style={styles.cardTitle}>Ultrasound AI Heatmap</Text>
             </View>
             <View style={styles.row}>
               <Image src={heatmap_image} style={styles.usImage} />
               <View style={styles.usDetails}>
-                <Text style={styles.usOvaryTitle}><View style={[styles.usOvaryDot, { backgroundColor: colors.primary }]} /> Left Ovary</Text>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Follicles Count</Text><Text style={styles.usVal}>: 22</Text></View>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Ovarian Volume</Text><Text style={styles.usVal}>: 12.8 cc</Text></View>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Polycystic morphology detected</Text></View>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Confidence</Text><Text style={styles.usVal}>: 97%</Text></View>
-                
-                <Text style={[styles.usOvaryTitle, { marginTop: 12 }]}><View style={[styles.usOvaryDot, { backgroundColor: colors.secondary }]} /> Right Ovary</Text>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Follicles Count</Text><Text style={styles.usVal}>: 24</Text></View>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Ovarian Volume</Text><Text style={styles.usVal}>: 13.2 cc</Text></View>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Polycystic morphology detected</Text></View>
-                <View style={styles.usRow}><Text style={styles.usLabel}>Confidence</Text><Text style={styles.usVal}>: 98%</Text></View>
-              </View>
-            </View>
-            
-            <View style={{ marginTop: 16, flexDirection: 'row', gap: 16 }}>
-              <View style={{ flex: 1 }}>
-                <View style={styles.cardTitleRow}>
-                  <Icon name="sparkles" color={colors.secondary} size={14} />
-                  <Text style={[styles.cardTitle, { fontSize: 10, color: colors.secondary }]}>AI Explanation</Text>
-                </View>
                 <Text style={styles.paragraph}>
-                  Ultrasound analysis detected multiple peripheral follicles with enlarged ovarian volume consistent with polycystic ovarian morphology. This contributed significantly to the final prediction.
+                  Ultrasound model score: {formatScore(image_score)}.
+                  {"\n\n"}Highlighted areas influenced the AI score most. The heatmap does not count follicles, measure ovarian volume or confirm polycystic ovaries. A clinician should review the original scan.
                 </Text>
               </View>
             </View>
@@ -478,23 +430,18 @@ export const ClinicalReportPDF = ({ data }) => {
           </View>
           <View style={styles.visRow}>
             <Text style={styles.visLabel}>Overall Risk</Text>
-            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: `${score}%`, backgroundColor: theme.color }]} /></View>
-            <Text style={styles.visVal}>{Math.round(score)}%</Text>
+            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: barWidth(score), backgroundColor: theme.color }]} /></View>
+            <Text style={styles.visVal}>{formatScore(score)}</Text>
           </View>
           <View style={styles.visRow}>
             <Text style={styles.visLabel}>Clinical Model</Text>
-            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: `${tabular_score}%`, backgroundColor: colors.primary }]} /></View>
-            <Text style={styles.visVal}>{Math.round(tabular_score)}%</Text>
+            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: barWidth(tabular_score), backgroundColor: colors.primary }]} /></View>
+            <Text style={styles.visVal}>{formatScore(tabular_score)}</Text>
           </View>
           <View style={styles.visRow}>
             <Text style={styles.visLabel}>Ultrasound Model</Text>
-            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: `${image_score}%`, backgroundColor: colors.secondary }]} /></View>
-            <Text style={styles.visVal}>{Math.round(image_score)}%</Text>
-          </View>
-          <View style={styles.visRow}>
-            <Text style={styles.visLabel}>Model Confidence</Text>
-            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: `${confidence}%`, backgroundColor: colors.green }]} /></View>
-            <Text style={styles.visVal}>{Math.round(confidence)}%</Text>
+            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: barWidth(image_score), backgroundColor: colors.secondary }]} /></View>
+            <Text style={styles.visVal}>{formatScore(image_score)}</Text>
           </View>
         </View>
 
@@ -509,7 +456,7 @@ export const ClinicalReportPDF = ({ data }) => {
       <Page size="A4" style={styles.page}>
         <View style={styles.row}>
           <View style={[styles.col2, { flex: 1.5 }]}>
-            <Text style={styles.sectionTitle}>Personalized Action Plan</Text>
+            <Text style={styles.sectionTitle}>General Recommendations</Text>
             <View style={styles.card}>
               {recommendations.map((rec, i) => (
                 <View style={styles.checklistRow} key={i}>
@@ -524,10 +471,11 @@ export const ClinicalReportPDF = ({ data }) => {
             </View>
           </View>
           <View style={styles.col2Right}>
-            <Text style={styles.sectionTitle}>Risk Factors Detected</Text>
+            <Text style={styles.sectionTitle}>Reported Lifestyle Factors</Text>
             <View style={styles.card}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                {riskFactors.map((rf, i) => (
+                {lifestyleFactors.length === 0 && <Text style={styles.paragraph}>None reported.</Text>}
+                {lifestyleFactors.map((rf, i) => (
                   <View style={[styles.pill, { backgroundColor: '#FCE7F3' }]} key={i}>
                     <View style={styles.checkIcon}>
                       <Svg viewBox="0 0 24 24" fill="none" stroke={colors.secondary} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">

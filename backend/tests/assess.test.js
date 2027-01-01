@@ -149,6 +149,34 @@ test('POST /api/assess - AI Assessment Proxy & Server-Side Persistence', async (
     assert.equal(capturedBody.bmi, 25.0, 'BMI must be computed as 25.0');
   });
 
+  await t.test('Keeps age, height and BMI when the form sends model feature names', async () => {
+    const forwarded = [];
+    global.fetch = async (url, options) => {
+      forwarded.push(JSON.parse(options.body.get('clinical_data')));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ severity: 'Low', risk_score: 25, tabular_risk: 25, image_provided: false })
+      };
+    };
+
+    // Forms submit multipart data; padded keys were sent by older clients.
+    for (const [ageKey, heightKey] of [['Age (yrs)', 'Height(Cm)'], [' Age (yrs)', 'Height(Cm) ']]) {
+      const res = await request(app)
+        .post('/api/assess')
+        .field('clinical_data', JSON.stringify({ [ageKey]: '24', [heightKey]: '160', 'Weight (Kg)': '64' }))
+        .attach('file', Buffer.from('scan'), { filename: 'scan.jpg', contentType: 'image/jpeg' });
+      assert.equal(res.status, 200);
+    }
+
+    assert.equal(forwarded.length, 2);
+    for (const data of forwarded) {
+      assert.equal(data['Age (yrs)'], '24');
+      assert.equal(data['Height(Cm)'], '160');
+      assert.equal(data['BMI'], 25);
+    }
+  });
+
   await t.test('Invalid Image: maps Flask 400 invalid_image to 400 with same message', async () => {
     global.fetch = async (url, options) => {
       return {

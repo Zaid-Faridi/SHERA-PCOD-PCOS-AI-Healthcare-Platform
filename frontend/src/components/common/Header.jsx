@@ -13,6 +13,7 @@ const Header = ({ setActiveTab, onOpenLogin, onOpenSignup, currentUser, onLogout
   const navItems = [
     { key: 'home',            label: 'Home' },
     { key: 'early-detection', label: 'Early Detection' },
+    ...(currentUser ? [{ key: 'history', label: 'My Results' }] : []),
     { key: 'tracker',         label: 'Period Tracker' },
     { key: 'resources',       label: 'Resources' },
     { key: 'community',       label: 'Community' },

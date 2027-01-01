@@ -32,13 +32,13 @@ const validateRegister = [
     .isLength({ min: 8 }).withMessage('Password must be at least 8 characters long'),
   body('age')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 10, max: 120 }).withMessage('Age must be between 10 and 120'),
+    .isFloat({ min: 12, max: 80 }).withMessage('Age must be between 12 and 80'),
   body('height')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 50, max: 250 }).withMessage('Height must be between 50 and 250 cm'),
+    .isFloat({ min: 100, max: 250 }).withMessage('Height must be between 100 and 250 cm'),
   body('weight')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 20, max: 300 }).withMessage('Weight must be between 20 and 300 kg'),
+    .isFloat({ min: 30, max: 200 }).withMessage('Weight must be between 30 and 200 kg'),
   body('diagnosedWithPCOS')
     .optional()
     .isBoolean().withMessage('diagnosedWithPCOS must be a boolean'),
@@ -81,13 +81,13 @@ const validateProfileUpdate = [
     .isString().withMessage('currentPassword must be a string'),
   body('age')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 10, max: 120 }).withMessage('Age must be between 10 and 120'),
+    .isFloat({ min: 12, max: 80 }).withMessage('Age must be between 12 and 80'),
   body('height')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 50, max: 250 }).withMessage('Height must be between 50 and 250 cm'),
+    .isFloat({ min: 100, max: 250 }).withMessage('Height must be between 100 and 250 cm'),
   body('weight')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 20, max: 300 }).withMessage('Weight must be between 20 and 300 kg'),
+    .isFloat({ min: 30, max: 200 }).withMessage('Weight must be between 30 and 200 kg'),
   body('diagnosedWithPCOS')
     .optional()
     .isBoolean().withMessage('diagnosedWithPCOS must be a boolean'),
@@ -135,7 +135,8 @@ const validateCycle = [
     .isIn(['excellent', 'good', 'neutral', 'poor', 'very-poor']).withMessage('mood must be one of: excellent, good, neutral, poor, very-poor'),
   body('notes')
     .optional()
-    .isString().withMessage('notes must be a string'),
+    .isString().withMessage('notes must be a string')
+    .isLength({ max: 500 }).withMessage('notes must be at most 500 characters'),
   handleValidationErrors
 ];
 
@@ -163,6 +164,31 @@ const validateLifestyle = [
   body('sleep')
     .optional({ checkFalsy: true })
     .isFloat({ min: 0, max: 24 }).withMessage('sleep must be between 0 and 24 hours'),
+  handleValidationErrors
+];
+
+const validateHealthProfile = [
+  body('name')
+    .isString().withMessage('Name must be a string')
+    .trim()
+    .isLength({ min: 1, max: 100 }).withMessage('Name must be between 1 and 100 characters'),
+  body('age')
+    .isFloat({ min: 12, max: 80 }).withMessage('Age must be between 12 and 80')
+    .toFloat(),
+  body('weight')
+    .isFloat({ min: 30, max: 200 }).withMessage('Weight must be between 30 and 200 kg')
+    .toFloat(),
+  body('height')
+    .isFloat({ min: 100, max: 250 }).withMessage('Height must be between 100 and 250 cm')
+    .toFloat(),
+  body('condition')
+    .isIn(['pcos', 'pcod', 'unknown']).withMessage('condition must be one of: pcos, pcod, unknown'),
+  body('familyHistory')
+    .isBoolean().withMessage('familyHistory must be a boolean'),
+  body(['symptoms', 'lifestyleFactors'])
+    .isArray({ max: 30 }).withMessage('must be an array of at most 30 items')
+    .custom(items => Array.isArray(items) && items.every(i => typeof i === 'string' && i.length <= 60))
+    .withMessage('must contain only short strings'),
   handleValidationErrors
 ];
 
@@ -199,5 +225,6 @@ module.exports = {
   validateCycle,
   validateSymptoms,
   validateLifestyle,
+  validateHealthProfile,
   validateRiskAssessment
 };

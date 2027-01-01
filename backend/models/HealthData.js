@@ -8,6 +8,22 @@ const HealthDataSchema = new mongoose.Schema({
     unique: true,
     index: true
   },
+  // Latest onboarding answers, so the user does not have to enter them again
+  profile: {
+    type: new mongoose.Schema({
+      name: String,
+      age: Number,
+      weight: Number,
+      height: Number,
+      condition: {
+        type: String,
+        enum: ['pcos', 'pcod', 'unknown']
+      },
+      familyHistory: Boolean,
+      lifestyleFactors: [String],
+      symptoms: [String]
+    }, { _id: false })
+  },
   cycleData: [{
     startDate: {
       type: Date,

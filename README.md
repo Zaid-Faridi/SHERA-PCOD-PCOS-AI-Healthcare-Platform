@@ -6,7 +6,7 @@
 
 SHEra is a comprehensive, next-generation healthcare platform designed to assist women in the early detection, tracking, and ongoing management of **Polycystic Ovary Syndrome (PCOS)** and **Polycystic Ovarian Disease (PCOD)**.
 
-Built with a premium, modern, and calming UI, SHEra bridges the gap between daily health tracking and advanced medical diagnostics, bringing professional-grade AI analysis directly to users in a safe, secure, and user-friendly environment.
+Built with a premium, modern, and calming UI, SHEra combines daily health tracking with AI risk screening that users can discuss with their doctor.
 
 ---
 
@@ -14,7 +14,7 @@ Built with a premium, modern, and calming UI, SHEra bridges the gap between dail
 
 **The Problem:** PCOS affects up to 10-15% of women worldwide, yet it remains significantly underdiagnosed. Many women struggle with fragmented health tracking apps, delayed diagnoses, and lack of access to specialized medical advice. 
 
-**The Solution:** SHEra consolidates the entire ecosystem of women's reproductive health into a single platform. It uses dual-model Artificial Intelligence (Clinical + Imaging) to provide a highly accurate preliminary risk assessment, while offering daily tracking and community support to help manage the condition long-term.
+**The Solution:** SHEra consolidates the entire ecosystem of women's reproductive health into a single platform. It uses a clinical AI model to provide a preliminary risk assessment, while offering daily tracking and community support to help manage the condition long-term.
 
 ---
 
@@ -41,7 +41,10 @@ Built with a premium, modern, and calming UI, SHEra bridges the gap between dail
 ## ✨ Core Features & Modules
 
 ### 1. 🤖 Multi-Modal AI Diagnostic Hub
-The heart of SHEra is its proprietary AI engine. It evaluates both clinical history and medical imaging simultaneously.
+SHEra estimates PCOS risk from clinical history and optional lab values.
+
+> **Ultrasound scoring is currently turned off.** The image dataset is not suitable for training (see [Known Limitations](#️-known-limitations--medical-disclaimer)), so results use clinical data only. The ultrasound, Grad-CAM, image guardrail and fusion features described below apply only when it is enabled.
+
 *   **Clinical Analysis (Tabular Random Forest):** Evaluates a 41-feature clinical matrix.
 *   **Symptom Mapping:** Tracks physical symptoms (acne, hair loss, hirsutism, weight gain) and cycle regularity.
 *   **Hormonal Metrics:** Evaluates hormonal balances (FSH, LH, AMH).
@@ -173,6 +176,8 @@ Model metrics are exported automatically during training to `models/tabular_metr
   7. `Skin darkening (Y/N)`: `3.48%`
 
 ### 2. Ultrasound Vision Model (Custom CNN)
+> **These figures are not valid.** Training and validation images are copies of the same few scans, so they do not show how the model performs on new patients.
+
 - **Architecture:** 4-stage convolutional neural network (`Conv2D` 32 -> 64 -> 64 -> 128 filters with ReLU, `BatchNormalization`, `MaxPooling2D`), followed by `GlobalAveragePooling2D` (for spatial awareness and Grad-CAM interpretability), `Dropout(0.4)`, `Dense(128)`, and single sigmoid unit output.
 - **Input Dimensions:** `128 x 128 x 3` with internal `Rescaling(1./255)`.
 - **Data Augmentation & Training:** Horizontal random flipping, random rotation (0.1), random zoom (0.1), brightness and contrast jitter (0.1), with `EarlyStopping(monitor='val_loss', patience=3, restore_best_weights=True)`.
@@ -190,6 +195,7 @@ Model metrics are exported automatically during training to `models/tabular_metr
 > [!IMPORTANT]
 > **Medical Disclaimer:** SHEra is an assistive AI screening and educational tool. It is **not clinically validated, FDA-cleared, or a certified medical device**. All outputs are preliminary **risk screening levels**, not medical diagnoses. Users should always consult a licensed healthcare professional or gynecologist for diagnostic evaluation and clinical decisions.
 
+0. **Unsuitable Ultrasound Dataset:** The 11,784 images contain 3,996 unique files. The 5,000 "noninfected" files are shifted, rotated and stretched copies of about four scans, and at least 1,488 "infected" files match those same scans. Ultrasound scoring stays off until a model is trained on correctly labelled ovarian scans from many patients, with training and test sets split by patient.
 1. **Independent Patient Cohorts:** The clinical tabular dataset (541 patients) and the ultrasound image dataset originate from completely separate studies and different individuals. Because matched patient-pair ground truth does not exist across both modalities, the multi-modal fusion cannot be validated or optimized end-to-end.
 2. **Heuristic Fusion Weighting:** The 60% clinical / 40% ultrasound split is an empirical domain heuristic designed to balance systemic clinical markers with imaging evidence.
 3. **Rule-Based Ultrasound Guardrail:** Image validation is based on empirical heuristics (saturation ≤ 0.18, dark background ratio ≥ 0.10). The guardrail may reject valid ultrasound scans (such as color Doppler scans, contrast-enhanced imaging, or heavily annotated reports) or inadvertently accept non-medical grayscale pictures (drawings, black-and-white photography).
@@ -201,9 +207,10 @@ Model metrics are exported automatically during training to `models/tabular_metr
 
 ### Application API (`localhost:5001`)
 *   **Auth:** `POST /api/auth/register`, `POST /api/auth/login`
-*   **Tracking:** `POST /api/health/log`, `GET /api/health/history`
+*   **Health data:** `GET /api/health/data` (profile, tracking and assessment history), `PUT /api/health/profile`, `POST /api/health/cycle`, `DELETE /api/health/cycle/:id`, `POST /api/health/symptoms`
 *   **Diagnostics:** `POST /api/health/save-diagnostic`
-*   **Community:** `GET /api/community/posts`, `POST /api/community/create`
+*   **Community:** `GET /api/community/posts`, `POST /api/community/posts`
+*   **Doctors:** `GET /api/doctors`, `POST /api/doctors` (admin only; set `role: "admin"` on the user in MongoDB)
 
 ### AI Engine API (`localhost:5000`)
 *   **Health Check:** `GET /api/health`
@@ -224,6 +231,7 @@ Model metrics are exported automatically during training to `models/tabular_metr
 | `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5001` | Comma-separated CORS allowed origins |
 | `AI_SERVICE_KEY` | *(None / Unset)* | Optional shared secret header `X-Service-Key` for service-to-service authentication on `/api/predict/*` |
 | `EPOCHS` | `30` | Maximum training epochs for CNN image retraining |
+| `ULTRASOUND_SCORING_ENABLED` | `false` | Load the image model and include its score. Set `VITE_ULTRASOUND_ENABLED=true` in `frontend/.env` too, which shows the upload |
 
 ### Node Backend (`backend/.env`)
 | Variable | Default | Purpose |
@@ -308,7 +316,7 @@ SHEra prioritizes health data security and patient autonomy:
 *   **No images are saved to disk** during inference. They are never permanently stored, logged, or retained for subsequent training.
 *   File uploads are hard-capped at 10 MB (`MAX_CONTENT_LENGTH = 10 * 1024 * 1024`).
 *   **Patient Data Export:** Authenticated users can export and download their complete profile and health records as JSON at any time via `GET /api/health/export`.
-*   **Account & Data Deletion:** Users have the right to be forgotten. An authenticated user can permanently erase their account and all associated health tracking history via `DELETE /api/users/me` with password re-authentication.
+*   **Account & Data Deletion:** Users have the right to be forgotten. An authenticated user can permanently erase their account, health history, community posts, comments, likes and doctor reviews via `DELETE /api/users/me` with password re-authentication.
 
 ---
 

@@ -155,7 +155,7 @@ const Footer = ({ setActiveTab }) => {
 
             {/* Trust badges */}
             <div style={{ marginTop: 24, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {['🔒 HIPAA Safe', '🛡️ Encrypted', '✅ Verified AI'].map((b, i) => (
+              {['🩺 Screening only', '⚠️ Not a diagnosis'].map((b, i) => (
                 <div key={i} style={{
                   fontSize: '0.72rem', fontWeight: 600, color: '#9B6B8A',
                   padding: '5px 12px', borderRadius: 999,

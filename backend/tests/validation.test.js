@@ -93,6 +93,29 @@ test('Input Validation & NoSQL Injection Defense', async (t) => {
     assert.ok(fields.includes('weight'));
   });
 
+  await t.test('Register returns 400, not 500, for values outside the User model limits', async () => {
+    const res = await request(app)
+      .post('/api/users/register')
+      .send({ name: 'Limits', email: 'limits@test.com', password: 'validPassword123', age: 11, height: 99, weight: 201 });
+
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.body.errors.map(e => e.field).sort(), ['age', 'height', 'weight']);
+  });
+
+  await t.test('Register and login accept plus addresses and long domain endings', async () => {
+    const credentials = { email: 'first+tag@test.health', password: 'validPassword123' };
+    const registered = await request(app)
+      .post('/api/users/register')
+      .send({ name: 'Plus Address', ...credentials, role: 'admin' });
+    assert.equal(registered.status, 201);
+
+    const login = await request(app).post('/api/users/login').send(credentials);
+    assert.equal(login.status, 200);
+
+    const user = await User.findOne({ email: credentials.email });
+    assert.equal(user.role, 'user', 'role must not be settable at signup');
+  });
+
   await t.test('Login rejects non-string credentials with 400', async () => {
     const res = await request(app)
       .post('/api/users/login')

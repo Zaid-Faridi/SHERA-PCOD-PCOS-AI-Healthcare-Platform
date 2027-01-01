@@ -1,5 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import PeriodPredictor from './PeriodPredictor';
+import { apiRequest } from '../../api';
+import { fromServerCycle, getCycleStats, sortCycles } from '../../utils/cycleUtils';
+
+const LOCAL_KEY = 'cycles';
+
+const readLocalCycles = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_KEY)) || [];
+  } catch {
+    return [];
+  }
+};
+
+const cyclesFromServer = (healthData) => sortCycles((healthData.cycleData || []).map(fromServerCycle));
+
+const writeLocalCycles = (cycles) => localStorage.setItem(LOCAL_KEY, JSON.stringify(cycles));
 
 /* ─────────────────────────────────────────────────
    SVG ICON SYSTEM
@@ -100,83 +116,124 @@ const CycleRing = ({ dayOfCycle, cycleLength = 28 }) => {
 /* ─────────────────────────────────────────────────
    MAIN TRACKER COMPONENT — ALL ORIGINAL LOGIC
    ───────────────────────────────────────────────── */
-const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOptions, setActiveTab }) => {
+const Tracker = ({ cycleData, setCycleData, symptomOptions, currentUser }) => {
 
-  /* ══ ORIGINAL STATE — UNTOUCHED ══ */
-  const [cycles, setCycles]                       = useState([]);
-  const [view, setView]                           = useState('form');
-  const [prediction, setPrediction]               = useState(null);
-  const [averageCycleLength, setAverageCycleLength] = useState(null);
-
-  /* ══ ORIGINAL EFFECTS — UNTOUCHED ══ */
-  useEffect(() => {
-    const savedCycles = localStorage.getItem('cycles');
-    if (savedCycles) setCycles(JSON.parse(savedCycles));
-  }, []);
+  // Logged-in users' cycles live in their account; guests' cycles stay in this browser
+  const userId = currentUser?._id;
+  const [cycles, setCycles]           = useState([]);
+  const [localCycles, setLocalCycles] = useState(readLocalCycles);
+  const [view, setView]               = useState('form');
+  const [loading, setLoading]         = useState(Boolean(userId));
+  const [loaded, setLoaded]           = useState(false); // account cycles were fetched
+  const [busy, setBusy]               = useState(false);
+  const [error, setError]             = useState('');
 
   useEffect(() => {
-    if (cycles.length > 0) {
-      localStorage.setItem('cycles', JSON.stringify(cycles));
-      const avgLength = calculateAverageCycle();
-      if (avgLength) predictNextPeriod(avgLength);
+    setError('');
+    if (!userId) {
+      setLoading(false);
+      setCycles(sortCycles(readLocalCycles()));
+      return;
     }
-  }, [cycles]);
 
-  /* ══ ORIGINAL HANDLERS — UNTOUCHED ══ */
-  const handleCycleSubmit = (e) => {
+    let active = true;
+    setLoaded(false);
+    setCycles([]);
+    setLoading(true);
+    apiRequest('/api/health/data')
+      .then(data => {
+        if (!active) return;
+        setCycles(cyclesFromServer(data));
+        setLoaded(true);
+      })
+      .catch(err => { if (active) setError(`Could not load your cycles: ${err.message}`); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [userId]);
+
+  const { average: averageCycleLength, variation, prediction } = getCycleStats(cycles);
+
+  const addToAccount = ({ startDate, endDate, symptoms, mood, notes }) => apiRequest('/api/health/cycle', {
+    method: 'POST',
+    body: JSON.stringify({ startDate, endDate, symptoms, mood, notes })
+  });
+
+  const handleCycleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     if (!cycleData.startDate) { alert('Please enter a start date'); return; }
-    const newCycle = {
-      id: Date.now(),
-      startDate: cycleData.startDate,
-      endDate: cycleData.endDate,
-      symptoms: cycleData.symptoms,
-      mood: cycleData.mood,
-      notes: cycleData.notes || ''
-    };
-    setCycles([...cycles, newCycle]);
-    if (cycleData.symptoms.length > 0) setSymptoms(prev => [...prev, ...cycleData.symptoms]);
-    setCycleData({ startDate: '', endDate: '', symptoms: [], mood: '', notes: '' });
-    setView('history');
-  };
+    if (cycleData.endDate && cycleData.endDate < cycleData.startDate) { alert('The end date cannot be before the start date'); return; }
 
-  const calculateAverageCycle = () => {
-    if (cycles.length < 2) return null;
-    let totalDays = 0, count = 0;
-    for (let i = 1; i < cycles.length; i++) {
-      const diffTime = Math.abs(new Date(cycles[i].startDate) - new Date(cycles[i-1].startDate));
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      if (diffDays > 0 && diffDays < 100) { totalDays += diffDays; count++; }
+    const newCycle = { ...cycleData, notes: cycleData.notes || '' };
+    setError('');
+    setBusy(true);
+    try {
+      if (userId) {
+        setCycles(cyclesFromServer(await addToAccount(newCycle)));
+      } else {
+        const updated = [...cycles, { ...newCycle, id: Date.now() }];
+        writeLocalCycles(updated);
+        setLocalCycles(updated);
+        setCycles(sortCycles(updated));
+      }
+      // Only clear the form once the entry is saved
+      setCycleData({ startDate: '', endDate: '', symptoms: [], mood: '', notes: '' });
+      setView('history');
+    } catch (err) {
+      setError(`Could not save this period: ${err.data?.errors?.[0]?.message || err.message}`);
+    } finally {
+      setBusy(false);
     }
-    if (count > 0) { const avg = Math.round(totalDays / count); setAverageCycleLength(avg); return avg; }
-    return null;
   };
 
-  const predictNextPeriod = (avgLength) => {
-    const cycleLen = avgLength || averageCycleLength;
-    if (!cycleLen || cycles.length === 0) return;
-    const lastPeriod  = new Date(cycles[cycles.length - 1].startDate);
-    const nextPeriod  = new Date(lastPeriod);
-    nextPeriod.setDate(lastPeriod.getDate() + cycleLen);
-    const fertileStart = new Date(nextPeriod); fertileStart.setDate(nextPeriod.getDate() - 14 - 5);
-    const fertileEnd   = new Date(nextPeriod); fertileEnd.setDate(nextPeriod.getDate() - 14 + 1);
-    setPrediction({
-      nextPeriod:        nextPeriod.toISOString().split('T')[0],
-      fertileWindowStart: fertileStart.toISOString().split('T')[0],
-      fertileWindowEnd:   fertileEnd.toISOString().split('T')[0]
-    });
+  const deleteCycle = async (id) => {
+    if (busy || !window.confirm('Are you sure you want to delete this cycle?')) return;
+    setError('');
+    setBusy(true);
+    try {
+      if (userId) {
+        setCycles(cyclesFromServer(await apiRequest(`/api/health/cycle/${id}`, { method: 'DELETE' })));
+      } else {
+        const updated = cycles.filter(cycle => cycle.id !== id);
+        writeLocalCycles(updated);
+        setLocalCycles(updated);
+        setCycles(sortCycles(updated));
+      }
+    } catch (err) {
+      setError(`Could not delete this period: ${err.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Never done automatically: on a shared computer these may be someone else's
+  const importLocalCycles = async () => {
+    setError('');
+    setBusy(true);
+    const savedDates = new Set(cycles.map(cycle => cycle.startDate));
+    let remaining = localCycles;
+    try {
+      for (const cycle of localCycles) {
+        if (!savedDates.has(cycle.startDate)) {
+          setCycles(cyclesFromServer(await addToAccount(cycle)));
+          savedDates.add(cycle.startDate);
+        }
+        // Remove each entry as soon as it is safe, so a retry does not repeat it
+        remaining = remaining.filter(item => item !== cycle);
+        writeLocalCycles(remaining);
+        setLocalCycles(remaining);
+      }
+    } catch (err) {
+      setError(`Could not add every period: ${err.data?.errors?.[0]?.message || err.message}`);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const formatDate = (dateString) => {
     if (!dateString) return '';
-    return new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    return new Date(dateString).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
   };
-
-  const deleteCycle = (id) => {
-    if (window.confirm('Are you sure you want to delete this cycle?'))
-      setCycles(cycles.filter(cycle => cycle.id !== id));
-  };
-  /* ══ END ORIGINAL LOGIC ══ */
 
   /* ── UI helpers ── */
   const cycleDay = (() => {
@@ -277,6 +334,20 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
             </div>
           </div>
         </div>
+
+        {(error || (userId && loaded && localCycles.length > 0)) && (
+          <div style={{ display: 'grid', gap: 12, marginBottom: 20 }}>
+            {error && (
+              <div role="alert" style={{ padding: '14px 18px', borderRadius: 14, background: '#FFE4E6', color: '#9F1239', fontWeight: 600 }}>{error}</div>
+            )}
+            {userId && loaded && localCycles.length > 0 && (
+              <div style={{ padding: '14px 18px', borderRadius: 14, background: 'white', color: '#1A0A2E', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>This browser has {localCycles.length} period{localCycles.length === 1 ? '' : 's'} logged without an account. Add them only if they are yours.</span>
+                <button type="button" className="aura-button" disabled={busy} onClick={importLocalCycles}>Add to my account</button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ════════════════
             PREMIUM TABS
@@ -533,6 +604,7 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
                     {/* ── Save button — original type="submit" + handleCycleSubmit preserved ── */}
                     <button
                       type="submit"
+                      disabled={busy || loading}
                       style={{
                         width: '100%', padding: '16px', borderRadius: 16, border: 'none',
                         background: 'linear-gradient(135deg,#E11D48,#EC4899,#A855F7)',
@@ -543,7 +615,7 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
                       }}
                       onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 14px 36px rgba(225,29,72,0.38)'; }}
                       onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 8px 28px rgba(225,29,72,0.28)'; }}>
-                      <Ic n="checkC" s={18} c="white"/> Save Period Data
+                      <Ic n="checkC" s={18} c="white"/> {busy ? 'Saving...' : 'Save Period Data'}
                     </button>
                   </form>
                 </div>
@@ -558,7 +630,7 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
                     </div>
                     <div>
                       <div style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1A0A2E' }}>Period History</div>
-                      <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>{cycles.length} cycles recorded</div>
+                      <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>{loading ? 'Loading your cycles...' : `${cycles.length} cycle${cycles.length === 1 ? '' : 's'} recorded`}</div>
                     </div>
                   </div>
 
@@ -774,7 +846,7 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
               animation: 'fadeInUp 0.5s 0.3s ease both',
             }}>
               {[
-                { icon: 'lock',    text: 'Your health data is encrypted',                  col: '#7C3AED' },
+                { icon: 'lock',    text: userId ? 'Your cycles are saved to your account' : 'Saved in this browser only. Log in to keep your cycles',                  col: '#7C3AED' },
                 { icon: 'brain',   text: 'AI improves with more cycle history',             col: '#E11D48' },
                 { icon: 'trend',   text: 'Predictions become more accurate over time',       col: '#059669' },
               ].map((b, i) => (
@@ -827,7 +899,7 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
               {[
                 { label: 'Cycles Logged',     val: cycles.length.toString(),                          col: '#7C3AED' },
                 { label: 'Avg Cycle',          val: averageCycleLength ? `${averageCycleLength}d` : '—', col: '#E11D48' },
-                { label: 'Regularity',        val: cycles.length >= 3 ? 'Good' : 'More data needed',   col: '#059669' },
+                { label: 'Regularity',        val: variation === null ? 'More data needed' : variation === 0 ? 'No variation' : `Varies by ${variation} day${variation === 1 ? '' : 's'}`,   col: '#059669' },
                 { label: 'Top Symptom',        val: mostFreqSymptom.length > 12 ? mostFreqSymptom.slice(0,12) + '…' : mostFreqSymptom, col: '#9B6B8A' },
               ].map((r, i) => (
                 <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: i < 3 ? '1px solid rgba(124,58,237,0.07)' : 'none' }}>
