@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const router = express.Router();
 const User = require('../models/User');
 const HealthData = require('../models/HealthData');
@@ -12,6 +13,18 @@ const {
   validateProfileUpdate,
   validateDeleteMe
 } = require('../middleware/validation');
+
+// Stops someone with an open session from guessing the password. Only failed
+// requests count, and the limit is per account.
+const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.userId),
+  message: { message: 'Too many failed attempts, please try again after 15 minutes' }
+});
 
 // @route   POST /api/users/register
 // @desc    Register a new user
@@ -121,7 +134,7 @@ router.get('/profile', verifyToken, async (req, res) => {
 // @route   PUT /api/users/profile
 // @desc    Update user profile (requires currentPassword for email or password change)
 // @access  Private
-router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
+router.put('/profile', verifyToken, passwordLimiter, validateProfileUpdate, async (req, res) => {
   try {
     const user = await User.findById(req.userId).select('+password');
     if (!user) {
@@ -213,7 +226,7 @@ router.get('/count', async (req, res) => {
 // @route   DELETE /api/users/me
 // @desc    Permanently delete own account, health data, community activity and doctor reviews
 // @access  Private
-router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
+router.delete('/me', verifyToken, passwordLimiter, validateDeleteMe, async (req, res) => {
   try {
     const { currentPassword } = req.body;
     const user = await User.findById(req.userId).select('+password');

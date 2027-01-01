@@ -15,6 +15,7 @@ const Doctors = lazy(() => import('../common/Doctors'));
 const Community = lazy(() => import('../common/Community'));
 const Contact = lazy(() => import('../common/Contact'));
 const History = lazy(() => import('../common/History'));
+const Account = lazy(() => import('../common/Account'));
 
 const PROFILE_KEY = 'shera_profile';
 const EMPTY_PROFILE = {
@@ -58,6 +59,13 @@ const SHEraApp = () => {
     setRiskAssessment(null);
     setCycleData({ startDate: '', endDate: '', symptoms: [], mood: '' });
     setActiveTab('home');
+  };
+
+  // Keeps the login token unless the server sent a new one
+  const handleUserChange = (changes) => {
+    const updated = { ...currentUser, ...changes };
+    localStorage.setItem('shera_user', JSON.stringify(updated));
+    setCurrentUser(updated);
   };
 
   const rememberProfile = (profile) => {
@@ -191,6 +199,14 @@ const SHEraApp = () => {
           <History
             currentUser={currentUser}
             setActiveTab={setActiveTab}
+            onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
+          />
+        )}
+        {activeTab === 'account' && (
+          <Account
+            currentUser={currentUser}
+            onUserChange={handleUserChange}
+            onDeleted={() => { handleLogout(); alert('Your account and data have been deleted.'); }}
             onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
           />
         )}

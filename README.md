@@ -318,8 +318,8 @@ SHEra prioritizes health data security and patient autonomy:
 *   Ultrasound scans uploaded for diagnostic evaluation are processed entirely in temporary memory using PIL and NumPy memory buffers.
 *   **No images are saved to disk** during inference. They are never permanently stored, logged, or retained for subsequent training.
 *   File uploads are hard-capped at 10 MB (`MAX_CONTENT_LENGTH = 10 * 1024 * 1024`).
-*   **Patient Data Export:** Authenticated users can export and download their complete profile and health records as JSON at any time via `GET /api/health/export`.
-*   **Account & Data Deletion:** Users have the right to be forgotten. An authenticated user can permanently erase their account, health history, community posts, comments, likes and doctor reviews via `DELETE /api/users/me` with password re-authentication.
+*   **Patient Data Export:** Users can download everything stored about them as JSON from Account Settings (`GET /api/health/export`).
+*   **Account & Data Deletion:** Users have the right to be forgotten. Users can permanently erase their account, health history, community posts, comments, likes, contact messages and doctor reviews from Account Settings (`DELETE /api/users/me`) after entering their password.
 
 ---
 

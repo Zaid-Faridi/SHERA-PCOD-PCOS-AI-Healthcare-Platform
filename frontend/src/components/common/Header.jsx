@@ -105,9 +105,13 @@ const Header = ({ setActiveTab, onOpenLogin, onOpenSignup, currentUser, onLogout
         <div className="flex items-center gap-3">
           {currentUser ? (
             <>
-              <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#6B2A5F' }}>
-                Hi, {currentUser.name.split(' ')[0]}
-              </span>
+              <button
+                onClick={() => setActiveTab('account')}
+                aria-label="Account settings" title="Account settings"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: '0.875rem', fontWeight: 600, color: '#6B2A5F' }}
+              >
+                Hi, {currentUser.name.split(' ')[0]} ⚙
+              </button>
               <button
                 onClick={onLogout}
                 className="aura-button-outline hidden sm:block"
@@ -183,6 +187,7 @@ const Header = ({ setActiveTab, onOpenLogin, onOpenSignup, currentUser, onLogout
           {[
             ...navItems.map(item => ({ ...item, action: () => setActiveTab(item.key) })),
             { key: 'profile', label: 'My Profile', action: () => setActiveTab('onboarding') },
+            ...(currentUser ? [{ key: 'account', label: 'Account Settings', action: () => setActiveTab('account') }] : []),
             currentUser
               ? { key: 'logout', label: 'Log out', action: onLogout }
               : { key: 'login', label: 'Log in', action: onOpenLogin },

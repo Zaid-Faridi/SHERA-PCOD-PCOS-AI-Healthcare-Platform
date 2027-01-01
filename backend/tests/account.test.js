@@ -7,6 +7,7 @@ const User = require('../models/User');
 const Doctor = require('../models/Doctor');
 const HealthData = require('../models/HealthData');
 const CommunityPost = require('../models/Community');
+const ContactMessage = require('../models/ContactMessage');
 const { setupTestDb, cleanTestDb, closeTestDb, generateToken } = require('./setup');
 
 test('Account deletion and session revocation', async (t) => {
@@ -48,6 +49,35 @@ test('Account deletion and session revocation', async (t) => {
 
     const login = await request(app).post('/api/users/login').send({ email: user.email, password: 'newPassword123' });
     assert.equal((await profile(login.body.token)).status, 200);
+  });
+
+  await t.test('Export contains all of the user\'s own data and nobody else\'s', async () => {
+    const user = await User.create({ name: 'Exporter', email: 'export@test.com', password });
+    const other = await User.create({ name: 'Someone Else', email: 'else@test.com', password });
+    const post = (owner, title, comments) => CommunityPost.create({ title, content: 'x', category: 'Support', user: owner._id, comments });
+    await post(user, 'Account test mine', [{ user: other._id, content: 'not mine' }]);
+    await post(other, 'Account test theirs', [{ user: user._id, content: 'my comment' }, { user: other._id, content: 'not mine' }]);
+    await ContactMessage.create({ user: user._id, name: 'Exporter', email: 'export@test.com', message: 'my message' });
+
+    const res = await request(app).get('/api/health/export').set(bearer(generateToken(user._id)));
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.communityPosts.map(p => p.title), ['Account test mine']);
+    assert.deepEqual(res.body.communityComments.map(c => c.content), ['my comment']);
+    assert.deepEqual(res.body.contactMessages.map(m => m.message), ['my message']);
+    for (const secret of ['not mine', String(other._id), 'tokenVersion', '"password"']) {
+      assert.ok(!res.text.includes(secret), `${secret} leaked`);
+    }
+    await ContactMessage.deleteMany({ user: user._id });
+  });
+
+  await t.test('Password guesses are limited per account', async () => {
+    const user = await User.create({ name: 'Guess', email: 'guess@test.com', password });
+    const other = await User.create({ name: 'Guess 2', email: 'guess2@test.com', password });
+    const remove = (owner, currentPassword) => request(app).delete('/api/users/me').set(bearer(generateToken(owner._id))).send({ currentPassword });
+    for (let i = 0; i < 10; i++) assert.equal((await remove(user, 'wrong')).status, 401);
+    assert.equal((await remove(user, password)).status, 429);
+    assert.ok(await User.findById(user._id));
+    assert.equal((await remove(other, password)).status, 200);
   });
 
   await t.test('Saves, returns and validates the health profile', async () => {
