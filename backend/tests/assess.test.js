@@ -87,6 +87,7 @@ test('POST /api/assess - AI Assessment Proxy & Server-Side Persistence', async (
           risk_score: 82.4,
           tabular_risk: 85.0,
           image_risk: 78.5,
+          image_class: 'infected',
           image_provided: true,
           message: 'Analysis complete. Risk Level: High.'
         })
@@ -116,6 +117,7 @@ test('POST /api/assess - AI Assessment Proxy & Server-Side Persistence', async (
     assert.equal(healthDoc.diagnosticHistory[0].severity, 'High');
     assert.equal(healthDoc.diagnosticHistory[0].tabular_score, 85);
     assert.equal(healthDoc.diagnosticHistory[0].image_score, 79);
+    assert.equal(healthDoc.diagnosticHistory[0].image_class, 'infected');
   });
 
   await t.test('Server-side BMI computation: computes BMI when height and weight are valid', async () => {

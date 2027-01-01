@@ -213,6 +213,7 @@ router.post('/', handleUpload, optionalAuth, async (req, res) => {
           severity: flaskData.severity || 'Low',
           tabular_score: flaskData.tabular_risk != null ? Math.round(flaskData.tabular_risk) : undefined,
           image_score: flaskData.image_risk != null ? Math.round(flaskData.image_risk) : undefined,
+          image_class: ['infected', 'uninfected', 'other'].includes(flaskData.image_class) ? flaskData.image_class : undefined,
           date: new Date()
         };
 

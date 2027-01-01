@@ -1,0 +1,79 @@
+{
+  "dataset": "Borna et al. 2025, github.com/HananSaadat/ovarian_ultrasound_dataset (CC BY 4.0)",
+  "method": "5-fold cross-validation repeated 5 times, near-identical images kept together",
+  "images": {
+    "PCO": 116,
+    "Dominant_Follicle": 144,
+    "Normal": 10
+  },
+  "distinct_images": 264,
+  "roc_auc": 0.936,
+  "roc_auc_95_interval": [
+    0.908,
+    0.969
+  ],
+  "answered": 0.811,
+  "sensitivity_when_answered": 0.916,
+  "specificity_when_answered": 0.914,
+  "outcomes": {
+    "PCO": {
+      "infected": 0.738,
+      "uninfected": 0.067,
+      "other": 0.195
+    },
+    "Dominant_Follicle": {
+      "infected": 0.068,
+      "uninfected": 0.767,
+      "other": 0.165
+    },
+    "Normal": {
+      "infected": 0.1,
+      "uninfected": 0.44,
+      "other": 0.46
+    }
+  },
+  "same_scan_saved_differently": {
+    "recompressed": {
+      "still_recognised": 0.939,
+      "opposite_answer": 0.0
+    },
+    "half size": {
+      "still_recognised": 0.916,
+      "opposite_answer": 0.001
+    },
+    "double size": {
+      "still_recognised": 0.942,
+      "opposite_answer": 0.0
+    },
+    "black border": {
+      "still_recognised": 0.947,
+      "opposite_answer": 0.0
+    },
+    "brighter": {
+      "still_recognised": 0.959,
+      "opposite_answer": 0.0
+    }
+  },
+  "unfamiliar_images_answered_other": {
+    "colour photos of another machine (this dataset)": {
+      "images": 31,
+      "share": 1.0
+    },
+    "images": {
+      "images": 200,
+      "share": 0.995
+    },
+    "infected": {
+      "images": 200,
+      "share": 1.0
+    },
+    "noninfected": {
+      "images": 200,
+      "share": 1.0
+    },
+    "mock_patient_ultrasounds": {
+      "images": 4,
+      "share": 1.0
+    }
+  }
+}

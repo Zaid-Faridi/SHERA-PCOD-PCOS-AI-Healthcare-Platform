@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Font, Image, Svg, Path, Circle, Rect, G, Line, Polyline, Defs, LinearGradient, Stop } from '@react-pdf/renderer';
 import { calculateBMI } from './healthUtils';
+import { getScanResult } from './scanUtils';
 
 const colors = {
   primary: '#7C3AED',
@@ -79,7 +80,7 @@ const styles = StyleSheet.create({
   findingLabel: { fontSize: 10, color: colors.textMuted, marginLeft: 8, flex: 1 },
   findingValue: { fontSize: 10, color: colors.textMain, fontFamily: 'Helvetica-Bold', textAlign: 'right' },
   // Ultrasound
-  usImage: { width: 220, height: 160, borderRadius: 8, objectFit: 'cover' },
+  usImage: { width: 220, height: 160, borderRadius: 8, objectFit: 'contain' },
   usDetails: { flex: 1, paddingLeft: 16 },
   usOvaryTitle: { fontSize: 11, fontFamily: 'Helvetica-Bold', color: colors.textMain, marginBottom: 8, flexDirection: 'row', alignItems: 'center' },
   usOvaryDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
@@ -197,8 +198,8 @@ export const ClinicalReportPDF = ({ data }) => {
   const level = d.severity || d.level || "Unknown";
   const score = d.score;
   const tabular_score = d.tabular_score;
-  const imageProvided = d.image_provided === true && isNumber(d.image_score);
-  const image_score = imageProvided ? d.image_score : null;
+  const scanResult = getScanResult(d.image_class);
+  const scanLabel = scanResult ? scanResult.label : "No scan included";
   const diagnosis = d.diagnosis || "Not available";
   const heatmap_image = d.heatmap_image || null;
 
@@ -217,7 +218,7 @@ export const ClinicalReportPDF = ({ data }) => {
   const recommendations = [
     "Consult a gynecologist for confirmation and treatment guidance.",
     "Ask your doctor whether hormone tests would be useful.",
-    imageProvided
+    scanResult
       ? "Share your ultrasound scan with your doctor for expert review."
       : "Ask your doctor whether an ultrasound would be useful.",
     "Maintain a balanced diet and exercise regularly.",
@@ -288,10 +289,6 @@ export const ClinicalReportPDF = ({ data }) => {
                   <View style={[styles.miniCardCircle, { borderColor: colors.primary }]}><Text style={[styles.miniCardVal, { color: colors.primary }]}>{formatScore(tabular_score)}</Text></View>
                   <Text style={styles.miniCardLabel}>Clinical{"\n"}Model Score</Text>
                 </View>
-                <View style={styles.miniCard}>
-                  <View style={[styles.miniCardCircle, { borderColor: colors.secondary }]}><Text style={[styles.miniCardVal, { color: colors.secondary }]}>{formatScore(image_score)}</Text></View>
-                  <Text style={styles.miniCardLabel}>Ultrasound{"\n"}Model Score</Text>
-                </View>
               </View>
             </View>
           </View>
@@ -319,8 +316,8 @@ export const ClinicalReportPDF = ({ data }) => {
                 <Text style={[styles.tdBold, { color: colors.primary }]}>{formatScore(tabular_score)}</Text>
               </View>
               <View style={styles.tableRow}>
-                <Text style={styles.td}>Ultrasound Score</Text>
-                <Text style={[styles.tdBold, { color: colors.secondary }]}>{formatScore(image_score)}</Text>
+                <Text style={styles.td}>Ultrasound Scan</Text>
+                <Text style={[styles.tdBold, { color: colors.secondary }]}>{scanLabel}</Text>
               </View>
             </View>
 
@@ -330,7 +327,7 @@ export const ClinicalReportPDF = ({ data }) => {
                 <Text style={styles.cardTitle}>AI Interpretation</Text>
               </View>
               <Text style={styles.paragraph}>
-                The screening result is <Text style={{ fontFamily: 'Helvetica-Bold' }}>{level} risk</Text>, based on the age, body measurements, symptoms and lifestyle information entered{imageProvided ? ", together with the uploaded ultrasound image." : ". No ultrasound result was included."}
+                The screening result is <Text style={{ fontFamily: 'Helvetica-Bold' }}>{level} risk</Text>, based on the age, body measurements, symptoms and lifestyle information entered{d.image_class === 'other' ? ". The uploaded ultrasound image could not be read and was not used." : scanResult ? ". The uploaded ultrasound image was read separately and is not part of the risk score." : ". No ultrasound result was included."}
                 {"\n\n"}This assessment is intended as an AI-assisted screening tool and should be confirmed by a qualified gynecologist.
               </Text>
             </View>
@@ -415,8 +412,8 @@ export const ClinicalReportPDF = ({ data }) => {
               <Image src={heatmap_image} style={styles.usImage} />
               <View style={styles.usDetails}>
                 <Text style={styles.paragraph}>
-                  Ultrasound model score: {formatScore(image_score)}.
-                  {"\n\n"}Highlighted areas influenced the AI score most. The heatmap does not count follicles, measure ovarian volume or confirm polycystic ovaries. A clinician should review the original scan.
+                  AI reading: {scanLabel}.
+                  {"\n\n"}Highlighted areas influenced the reading most. The model was tested on scans from one ultrasound machine only. The heatmap does not count follicles, measure ovarian volume or confirm polycystic ovaries. A clinician should review the original scan.
                 </Text>
               </View>
             </View>
@@ -437,11 +434,6 @@ export const ClinicalReportPDF = ({ data }) => {
             <Text style={styles.visLabel}>Clinical Model</Text>
             <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: barWidth(tabular_score), backgroundColor: colors.primary }]} /></View>
             <Text style={styles.visVal}>{formatScore(tabular_score)}</Text>
-          </View>
-          <View style={styles.visRow}>
-            <Text style={styles.visLabel}>Ultrasound Model</Text>
-            <View style={styles.visBarBg}><View style={[styles.visBarFg, { width: barWidth(image_score), backgroundColor: colors.secondary }]} /></View>
-            <Text style={styles.visVal}>{formatScore(image_score)}</Text>
           </View>
         </View>
 

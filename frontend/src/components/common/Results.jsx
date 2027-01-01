@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import { ClinicalReportPDF } from '../../utils/pdfGenerator';
+import { getScanResult } from '../../utils/scanUtils';
 
 const Ic = ({ n, s = 24, c = 'currentColor' }) => {
   const p = {
@@ -73,7 +74,8 @@ const Results = ({ riskAssessment, setActiveTab }) => {
   if (!riskAssessment) return null;
 
   const { score, level, tabular_score, image_score, diagnosis, confidence, recommendation, heatmap_image } = riskAssessment;
-  const imageProvided = riskAssessment.image_provided !== false && riskAssessment.image_score !== null && riskAssessment.image_score !== undefined;
+  const scanResult = getScanResult(riskAssessment.image_class);
+  const scanRead = Boolean(scanResult) && image_score != null;
 
   // Input completeness check: prefer server-computed input_completeness (< 0.5), fallback to old heuristic
   const hasInputCompleteness = typeof riskAssessment.input_completeness === 'number';
@@ -144,8 +146,8 @@ const Results = ({ riskAssessment, setActiveTab }) => {
           Your Health Analysis
         </h2>
         <p style={{ fontSize: '1.05rem', color: '#6B2A5F', maxWidth: 600, lineHeight: 1.6 }}>
-          {imageProvided
-            ? "Based on our dual-model AI evaluation of your clinical profile and ultrasound scan."
+          {scanRead
+            ? "Your risk score is based on your clinical profile. Your ultrasound scan was read separately."
             : "Based on our AI evaluation of your clinical profile only."}
         </p>
       </div>
@@ -188,18 +190,16 @@ const Results = ({ riskAssessment, setActiveTab }) => {
             </div>
           </div>
           <div style={{ flex: 1, padding: '20px', borderRadius: 20, background: 'rgba(255,255,255,0.8)', border: '1px solid rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', gap: 20 }}>
-            {imageProvided ? (
-              <>
-                <CircleProgress val={image_score || 0} size={70} stroke={6} color="#EC4899" delay={0.6} animate={animate} label="Ultrasound Score" />
-                <div>
-                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#1A0A2E' }}>Ultrasound Score</div>
-                  <div style={{ fontSize: '0.8rem', color: '#9B6B8A', marginTop: 4 }}>Based on image analysis</div>
-                </div>
-              </>
+            {scanResult ? (
+              <div>
+                <div style={{ fontSize: '0.8rem', color: '#9B6B8A' }}>Ultrasound Scan</div>
+                <div style={{ fontSize: '0.95rem', fontWeight: 800, color: scanResult.color, marginTop: 4 }}>{scanResult.label}</div>
+                <div style={{ fontSize: '0.8rem', color: '#9B6B8A', marginTop: 4 }}>Not part of your risk score</div>
+              </div>
             ) : (
               <div>
                 <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#6B7280' }}>Ultrasound Scan</div>
-                <div style={{ fontSize: '0.85rem', color: '#9B6B8A', marginTop: 4 }}>Based on clinical data only</div>
+                <div style={{ fontSize: '0.85rem', color: '#9B6B8A', marginTop: 4 }}>No scan included</div>
               </div>
             )}
           </div>
@@ -240,8 +240,8 @@ const Results = ({ riskAssessment, setActiveTab }) => {
               <Ic n="eye" s={20} c="#7C3AED"/>
             </div>
             <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>Explainable AI Vision Heatmap</h3>
-              <p style={{ fontSize: '0.8rem', color: '#9B6B8A', margin: 0 }}>Grad-CAM gradient visual overlay of model focus regions</p>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0 }}>Ultrasound Heatmap</h3>
+              <p style={{ fontSize: '0.8rem', color: '#9B6B8A', margin: 0 }}>Areas of the scan that influenced the reading</p>
             </div>
           </div>
 
@@ -249,8 +249,8 @@ const Results = ({ riskAssessment, setActiveTab }) => {
             <div style={{ borderRadius: 16, overflow: 'hidden', border: '2px solid rgba(124,58,237,0.2)', width: 220, height: 220, flexShrink: 0 }}>
               <img
                 src={heatmap_image}
-                alt="Grad-CAM explainability heatmap overlay showing regions of the ovarian ultrasound that influenced the AI prediction"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                alt="Heatmap showing regions of the ovarian ultrasound that influenced the AI prediction"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#000' }}
               />
             </div>
             <div style={{ flex: 1, minWidth: 240 }}>
@@ -258,7 +258,7 @@ const Results = ({ riskAssessment, setActiveTab }) => {
                 <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#EC4899', textTransform: 'uppercase' }}>Attention Map</span>
               </div>
               <p style={{ fontSize: '0.88rem', color: '#4A1D4E', lineHeight: 1.6, margin: 0 }}>
-                The colored areas show which parts of the image most influenced the model's score. This is not a clinical finding and may not correspond to specific structures.
+                The colored areas show which parts of the image most influenced the scan reading. This is not a clinical finding and may not correspond to specific structures.
               </p>
             </div>
           </div>
@@ -317,9 +317,7 @@ const Results = ({ riskAssessment, setActiveTab }) => {
             </span>
           </div>
           <p style={{ fontSize: '0.85rem', color: '#9B6B8A', margin: 0, lineHeight: 1.5 }}>
-            {imageProvided
-              ? "Weighted heuristic fusion of clinical data (60%) and ultrasound imaging (40%)."
-              : "Based on clinical data only"}
+            Based on clinical data only
           </p>
         </div>
       </div>
