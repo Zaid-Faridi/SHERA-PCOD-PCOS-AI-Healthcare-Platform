@@ -50,6 +50,26 @@ test('Account deletion and session revocation', async (t) => {
     assert.equal((await profile(login.body.token)).status, 200);
   });
 
+  await t.test('Saves, returns and validates the health profile', async () => {
+    const user = await User.create({ name: 'Profile', email: 'profile@test.com', password });
+    const headers = bearer(generateToken(user._id));
+    const profile = {
+      name: 'Profile', age: '26', weight: '62.5', height: '160', condition: 'unknown',
+      familyHistory: true, lifestyleFactors: ['High sugar diet'], symptoms: ['Acne', 'Skin darkening']
+    };
+    const save = (body) => request(app).put('/api/health/profile').set(headers).send(body);
+
+    assert.equal((await request(app).put('/api/health/profile').send(profile)).status, 401);
+    assert.equal((await save(profile)).status, 200);
+
+    for (const bad of [{ age: 5 }, { condition: 'x' }, { symptoms: 'Acne' }, { symptoms: [{ a: 1 }] }]) {
+      assert.equal((await save({ ...profile, ...bad })).status, 400);
+    }
+
+    const data = await request(app).get('/api/health/data').set(headers);
+    assert.deepEqual(data.body.profile, { ...profile, age: 26, weight: 62.5, height: 160 });
+  });
+
   await t.test('Deleting an account removes all of its data and keeps everyone else\'s', async () => {
     const leaver = await User.create({ name: 'Leaver', email: 'leaver@test.com', password });
     const other = await User.create({ name: 'Other', email: 'other@test.com', password });

@@ -7,6 +7,7 @@ const {
   validateCycle,
   validateSymptoms,
   validateLifestyle,
+  validateHealthProfile,
   validateRiskAssessment
 } = require('../middleware/validation');
 
@@ -84,6 +85,27 @@ router.put('/lifestyle', verifyToken, validateLifestyle, async (req, res) => {
   } catch (error) {
     console.error('Update lifestyle error:', error);
     res.status(500).json({ message: 'Server error updating lifestyle factors' });
+  }
+});
+
+// @route   PUT /api/health/profile
+// @desc    Save the user's latest onboarding answers
+// @access  Private
+router.put('/profile', verifyToken, validateHealthProfile, async (req, res) => {
+  try {
+    const { name, age, weight, height, condition, familyHistory, lifestyleFactors, symptoms } = req.body;
+    await HealthData.getOrCreate(req.userId);
+
+    const healthData = await HealthData.findOneAndUpdate(
+      { user: req.userId },
+      { $set: { profile: { name, age, weight, height, condition, familyHistory, lifestyleFactors, symptoms } } },
+      { new: true }
+    );
+
+    res.json(healthData.profile);
+  } catch (error) {
+    console.error('Save profile error:', error);
+    res.status(500).json({ message: 'Server error saving profile' });
   }
 });
 

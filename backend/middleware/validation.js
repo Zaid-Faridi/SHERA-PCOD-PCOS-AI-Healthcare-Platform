@@ -166,6 +166,31 @@ const validateLifestyle = [
   handleValidationErrors
 ];
 
+const validateHealthProfile = [
+  body('name')
+    .isString().withMessage('Name must be a string')
+    .trim()
+    .isLength({ min: 1, max: 100 }).withMessage('Name must be between 1 and 100 characters'),
+  body('age')
+    .isFloat({ min: 12, max: 80 }).withMessage('Age must be between 12 and 80')
+    .toFloat(),
+  body('weight')
+    .isFloat({ min: 30, max: 200 }).withMessage('Weight must be between 30 and 200 kg')
+    .toFloat(),
+  body('height')
+    .isFloat({ min: 100, max: 250 }).withMessage('Height must be between 100 and 250 cm')
+    .toFloat(),
+  body('condition')
+    .isIn(['pcos', 'pcod', 'unknown']).withMessage('condition must be one of: pcos, pcod, unknown'),
+  body('familyHistory')
+    .isBoolean().withMessage('familyHistory must be a boolean'),
+  body(['symptoms', 'lifestyleFactors'])
+    .isArray({ max: 30 }).withMessage('must be an array of at most 30 items')
+    .custom(items => Array.isArray(items) && items.every(i => typeof i === 'string' && i.length <= 60))
+    .withMessage('must contain only short strings'),
+  handleValidationErrors
+];
+
 const validateRiskAssessment = [
   body('symptoms')
     .isArray().withMessage('symptoms must be an array')
@@ -199,5 +224,6 @@ module.exports = {
   validateCycle,
   validateSymptoms,
   validateLifestyle,
+  validateHealthProfile,
   validateRiskAssessment
 };

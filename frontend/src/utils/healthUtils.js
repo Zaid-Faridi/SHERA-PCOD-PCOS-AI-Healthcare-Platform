@@ -64,6 +64,7 @@ export const buildClinicalFeatures = (profile, labs = {}) => {
     'Cycle(R/I)': symptoms.includes('Irregular periods') ? 4 : 2,
     'Weight gain(Y/N)': yesNo(symptoms, 'Weight gain'),
     'hair growth(Y/N)': yesNo(symptoms, 'Excess hair growth'),
+    'Skin darkening (Y/N)': yesNo(symptoms, 'Skin darkening'),
     'Hair loss(Y/N)': yesNo(symptoms, 'Hair loss'),
     'Pimples(Y/N)': yesNo(symptoms, 'Acne'),
     'Fast food (Y/N)': yesNo(lifestyle, 'High sugar diet'),

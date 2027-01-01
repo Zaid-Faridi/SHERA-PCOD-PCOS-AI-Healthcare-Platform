@@ -9,10 +9,31 @@ import EarlyDetection from '../common/EarlyDetection';
 import Doctors from '../common/Doctors';
 import Community from '../common/Community';
 import Contact from '../common/Contact';
+import History from '../common/History';
 import { calculateBMI, assessRisk } from '../../utils/healthUtils';
 import { apiRequest } from '../../api';
 import MobileNav from '../common/MobileNav';
 import Footer from '../common/Footer';
+
+const PROFILE_KEY = 'shera_profile';
+const EMPTY_PROFILE = {
+  age: '',
+  weight: '',
+  height: '',
+  cycleRegularity: '',
+  symptoms: [],
+  lifestyleFactors: []
+};
+
+// Kept in sessionStorage so a refresh does not lose it, but closing the tab does.
+// Logged-in users also have a copy in their account.
+const readSessionProfile = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(PROFILE_KEY));
+  } catch {
+    return null;
+  }
+};
 
 const SHEraApp = () => {
   const [activeTab, setActiveTab] = useState('home');
@@ -24,17 +45,53 @@ const SHEraApp = () => {
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
+  const [userData, setUserData] = useState(() => readSessionProfile() || EMPTY_PROFILE);
+  const [riskAssessment, setRiskAssessment] = useState(null);
+
+  const handleLogout = () => {
+    localStorage.removeItem('shera_user');
+    sessionStorage.removeItem(PROFILE_KEY);
+    setCurrentUser(null);
+    // Do not leave health details on screen for the next person
+    setUserData(EMPTY_PROFILE);
+    setRiskAssessment(null);
+    setActiveTab('home');
+  };
+
+  const rememberProfile = (profile) => {
+    sessionStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    setUserData(profile);
+  };
+
+  const loadSavedProfile = async () => {
+    try {
+      const { profile } = await apiRequest('/api/health/data');
+      if (profile) rememberProfile(profile);
+    } catch (err) {
+      if (err.status === 401) handleLogout();
+      else console.error('Could not load saved profile:', err);
+    }
+  };
+
+  const saveProfile = async (profile) => {
+    rememberProfile(profile);
+    if (!currentUser) return;
+    try {
+      await apiRequest('/api/health/profile', { method: 'PUT', body: JSON.stringify(profile) });
+    } catch (err) {
+      console.error('Could not save profile to account:', err);
+    }
+  };
+
   useEffect(() => {
     const user = localStorage.getItem('shera_user');
     if (user) {
       setCurrentUser(JSON.parse(user));
+      if (!readSessionProfile()) loadSavedProfile();
     }
+    // Only restore the session once, when the app opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleLogout = () => {
-    localStorage.removeItem('shera_user');
-    setCurrentUser(null);
-  };
 
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
@@ -51,6 +108,7 @@ const SHEraApp = () => {
 
       localStorage.setItem('shera_user', JSON.stringify(data));
       setCurrentUser(data);
+      if (authMode === 'login') loadSavedProfile();
       setAuthOpen(false);
       setAuthFormData({ name: '', email: '', password: '' });
     } catch (err) {
@@ -60,15 +118,6 @@ const SHEraApp = () => {
       setAuthLoading(false);
     }
   };
-  const [userData, setUserData] = useState({
-    age: '',
-    weight: '',
-    height: '',
-    cycleRegularity: '',
-    symptoms: [],
-    lifestyleFactors: []
-  });
-  const [riskAssessment, setRiskAssessment] = useState(null);
   const [imageFile, setImageFile] = useState(null);
   const [symptoms, setSymptoms] = useState([]);
   const [cycleData, setCycleData] = useState({
@@ -178,7 +227,8 @@ const SHEraApp = () => {
         {activeTab === 'onboarding' && (
           <Onboarding 
             setActiveTab={setActiveTab} 
-            setUserData={setUserData} 
+            userData={userData}
+            setUserData={saveProfile}
             imageFile={imageFile}
             setImageFile={setImageFile}
             setRiskAssessment={setRiskAssessment}
@@ -193,6 +243,13 @@ const SHEraApp = () => {
           />
         )}
         {activeTab === 'results' && <Results riskAssessment={riskAssessment} setActiveTab={setActiveTab} />}
+        {activeTab === 'history' && (
+          <History
+            currentUser={currentUser}
+            setActiveTab={setActiveTab}
+            onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
+          />
+        )}
         {activeTab === 'tracker' && (
           <Tracker
             cycleData={cycleData}

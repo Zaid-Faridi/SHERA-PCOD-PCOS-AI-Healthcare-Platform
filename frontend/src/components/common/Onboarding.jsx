@@ -168,7 +168,7 @@ const STEPS = [
    MAIN ONBOARDING COMPONENT
    All original state and logic preserved exactly.
    ───────────────────────────────────────────────── */
-const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRiskAssessment }) => {
+const Onboarding = ({ setActiveTab, userData, setUserData, imageFile, setImageFile, setRiskAssessment }) => {
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const fileInputRef = useRef(null);
@@ -183,7 +183,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
     condition:         'unknown',
     familyHistory:     false,
     lifestyleFactors:  [],
-    symptoms:          []
+    symptoms:          [],
+    ...userData
   });
 
   /* ══ ORIGINAL OPTIONS — UNTOUCHED ══ */
@@ -195,8 +196,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
 
   const symptomOptions = [
     'Irregular periods','Heavy bleeding','Acne','Weight gain',
-    'Hair loss','Excess hair growth','Fatigue','Mood swings',
-    'Pelvic pain','Headaches','None of the above'
+    'Hair loss','Excess hair growth','Skin darkening','Fatigue',
+    'Mood swings','Pelvic pain','Headaches','None of the above'
   ];
 
   /* ══ ORIGINAL HANDLERS — UNTOUCHED ══ */
@@ -222,6 +223,12 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
     if (step === 1) {
       if (!formData.name.trim() || !formData.age || !formData.weight || !formData.height) {
         alert("Please fill out all About You details before proceeding.");
+        return;
+      }
+      const limits = [['Age', formData.age, 12, 80], ['Weight (kg)', formData.weight, 30, 200], ['Height (cm)', formData.height, 120, 220]];
+      const invalid = limits.find(([, value, min, max]) => !(Number(value) >= min && Number(value) <= max));
+      if (invalid) {
+        alert(`${invalid[0]} must be between ${invalid[2]} and ${invalid[3]}.`);
         return;
       }
     } else if (step === 2) {

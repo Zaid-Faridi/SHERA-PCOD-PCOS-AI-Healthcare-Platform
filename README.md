@@ -207,7 +207,7 @@ Model metrics are exported automatically during training to `models/tabular_metr
 
 ### Application API (`localhost:5001`)
 *   **Auth:** `POST /api/auth/register`, `POST /api/auth/login`
-*   **Tracking:** `POST /api/health/log`, `GET /api/health/history`
+*   **Health data:** `GET /api/health/data` (profile, tracking and assessment history), `PUT /api/health/profile`, `POST /api/health/cycle`, `POST /api/health/symptoms`
 *   **Diagnostics:** `POST /api/health/save-diagnostic`
 *   **Community:** `GET /api/community/posts`, `POST /api/community/posts`
 *   **Doctors:** `GET /api/doctors`, `POST /api/doctors` (admin only; set `role: "admin"` on the user in MongoDB)
