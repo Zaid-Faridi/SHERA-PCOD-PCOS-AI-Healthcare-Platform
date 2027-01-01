@@ -252,6 +252,17 @@ const validateReport = [
   handleValidationErrors
 ];
 
+const validateContact = [
+  validateText('name', 'Name', 100),
+  body('email')
+    .isString().withMessage('Email must be text').bail()
+    .trim()
+    .isLength({ max: 254 }).withMessage('Email is too long')
+    .isEmail().withMessage('Please provide a valid email address'),
+  validateText('message', 'Message', 2000),
+  handleValidationErrors
+];
+
 module.exports = {
   handleValidationErrors,
   validateRegister,
@@ -265,5 +276,6 @@ module.exports = {
   validateRiskAssessment,
   validatePost,
   validateComment,
-  validateReport
+  validateReport,
+  validateContact
 };

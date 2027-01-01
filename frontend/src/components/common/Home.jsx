@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { apiRequest } from '../../api';
 
 /* ── Animated counter hook ── */
 function useCounter(target, duration = 1800, start = false) {
@@ -141,10 +142,38 @@ const MiniBar = ({ label, val, color = '#EC4899' }) => (
   </div>
 );
 
+const Metric = ({ metric: m, index: i, visible }) => {
+  const count = useCounter(m.value, 1400, visible);
+  return (
+    <div className="metric-card"
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'none' : 'translateY(28px)',
+        transition: `all 0.65s ${0.1*i}s ease`,
+      }}
+    >
+      <div style={{
+        width: 56, height: 56, borderRadius: 18, margin: '0 auto 16px',
+        background: `${m.color}14`,
+        border: `2px solid ${m.color}28`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: '1.7rem',
+        boxShadow: `0 6px 18px ${m.color}20`,
+      }}>
+        {m.icon}
+      </div>
+      <div style={{ fontWeight: 900, fontSize: 'clamp(2rem,3.5vw,2.8rem)', lineHeight: 1, color: m.color, marginBottom: 6 }}>
+        {count.toLocaleString()}
+      </div>
+      <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#6B2A5F' }}>{m.label}</div>
+    </div>
+  );
+};
+
 /* ════════════════════════════════════
    HOME COMPONENT
    ════════════════════════════════════ */
-const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
+const Home = ({ setActiveTab }) => {
 
   /* Feature cards */
   const features = [
@@ -170,7 +199,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
     },
     {
       title: 'Lifestyle Recommendations',
-      description: 'Get personalized diet, exercise, and wellness plans tailored to your unique profile.',
+      description: 'Read practical guides on food, exercise and daily habits for PCOS.',
       icon: '🥗',
       tab: 'resources',
       gradient: 'linear-gradient(135deg,rgba(52,211,153,0.10),rgba(16,185,129,0.06))',
@@ -180,19 +209,19 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
     },
     {
       title: 'Mental Health Support',
-      description: 'Access tools for stress management, mood tracking, and guided meditation sessions.',
+      description: 'Learn about stress, mood and PCOS, and log how you feel in the tracker.',
       icon: '🧠',
-      tab: 'home',
+      tab: 'resources',
       gradient: 'linear-gradient(135deg,rgba(139,92,246,0.10),rgba(109,40,217,0.06))',
       iconBg: 'linear-gradient(135deg,#8B5CF6,#6D28D9)',
       accent: '#7C3AED',
       bg: 'rgba(237,233,254,0.3)',
     },
     {
-      title: 'Doctor Finder',
-      description: 'Locate specialists near you for consultations and professional medical advice.',
+      title: 'Finding a Doctor',
+      description: 'See which specialist to visit, what to bring and what to ask.',
       icon: '👩‍⚕️',
-      tab: 'resources',
+      tab: 'doctors',
       gradient: 'linear-gradient(135deg,rgba(251,191,36,0.10),rgba(245,158,11,0.06))',
       iconBg: 'linear-gradient(135deg,#FBBF24,#D97706)',
       accent: '#B45309',
@@ -210,12 +239,20 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
     },
   ];
 
-  /* Impact metrics */
+  /* Real number of accounts; the card is left out if it cannot be loaded */
+  const [memberCount, setMemberCount] = useState(0);
+  useEffect(() => {
+    let active = true;
+    apiRequest('/api/users/count')
+      .then(({ count }) => { if (active) setMemberCount(count); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   const metrics = [
-    { value: 10000, suffix: '+', label: 'Women Empowered', icon: '👩', color: '#E11D48' },
-    { value: 541,   suffix: '', label: 'Patient Records Studied', icon: '📊', color: '#A855F7' },
-    { value: 50,    suffix: '+', label: 'Expert Specialists', icon: '🩺', color: '#059669' },
-    { value: 24,    suffix: '/7', label: 'AI Support',        icon: '✨', color: '#D97706' },
+    ...(memberCount > 0 ? [{ value: memberCount, label: memberCount === 1 ? 'Woman Signed Up' : 'Women Signed Up', icon: '👩', color: '#E11D48' }] : []),
+    { value: 541, label: 'Patient Records Studied', icon: '📊', color: '#A855F7' },
+    { value: 41,  label: 'Health Factors in the Model', icon: '🩺', color: '#059669' },
   ];
 
   /* Intersection observers */
@@ -223,12 +260,6 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
   const [diagRef,   diagVis]   = useVisible(0.1);
   const [impactRef, impactVis] = useVisible(0.15);
   const [ctaRef,    ctaVis]    = useVisible(0.15);
-
-  const c0 = useCounter(metrics[0].value, 2000, impactVis);
-  const c1 = useCounter(metrics[1].value, 1600, impactVis);
-  const c2 = useCounter(metrics[2].value, 1400, impactVis);
-  const c3 = useCounter(metrics[3].value, 800,  impactVis);
-  const counters = [c0, c1, c2, c3];
 
   return (
     <div style={{ background: 'var(--bg-page)', minHeight: '100vh', overflowX: 'hidden' }}>
@@ -254,7 +285,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
           {/* Pill badge */}
           <div className="section-pill" style={{ marginBottom: 24 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#E11D48', display: 'inline-block', animation: 'neon-pulse 1.8s infinite' }}/>
-            Next-Gen AI Diagnostics
+            AI PCOS Screening
           </div>
 
           {/* Headline */}
@@ -274,9 +305,9 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             color: '#6B2A5F', lineHeight: 1.75,
             maxWidth: 500, marginBottom: 36,
           }}>
-            SHEra combines advanced clinical intelligence with compassionate care
-            to provide early detection, smart tracking, and personalized wellness
-            plans for PCOS and PCOD.
+            SHEra combines AI risk screening with compassionate care
+            to provide early detection, smart tracking, and practical lifestyle
+            guides for PCOS and PCOD.
           </p>
 
           {/* CTA Buttons */}
@@ -300,9 +331,9 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
           {/* Trust badges */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
             {[
-              { label: 'Clinical Grade AI', icon: '🛡️' },
+              { label: 'AI Risk Screening', icon: '🛡️' },
               { label: 'Private Account', icon: '🔒' },
-              { label: 'Specialist Network', icon: '🌐' },
+              { label: 'Doctor Visit Guide', icon: '🩺' },
             ].map((b, i) => (
               <div key={i} style={{
                 display: 'flex', alignItems: 'center', gap: 8,
@@ -341,7 +372,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             {/* Dashboard header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <div style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1A0A2E', letterSpacing: '0.03em' }}>
-                🔮 AI HEALTH INSIGHTS
+                🔮 EXAMPLE RESULT
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6,
                 fontSize: '0.7rem', fontWeight: 600, color: '#059669',
@@ -349,7 +380,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
                 border: '1px solid rgba(5,150,105,0.18)',
               }}>
                 <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10B981', animation: 'neon-pulse 1.5s infinite', display: 'inline-block' }}/>
-                Live Analysis
+                Sample data
               </div>
             </div>
 
@@ -361,7 +392,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
                 <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9B6B8A', marginBottom: 12, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
                   PCOS Risk Assessment
                 </div>
-                <RiskRing pct={72} size={118} />
+                <RiskRing pct={62} size={118} />
                 <div style={{
                   marginTop: 10, fontSize: '0.68rem', fontWeight: 600,
                   color: '#E11D48', background: 'rgba(225,29,72,0.07)',
@@ -390,7 +421,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
                     🤖 RECOMMENDATION
                   </div>
                   <div style={{ fontSize: '0.72rem', fontWeight: 600, color: '#1A0A2E', lineHeight: 1.45 }}>
-                    Personalized plan ready for you
+                    Get your own result
                   </div>
                   <button
                     onClick={() => setActiveTab('early-detection')}
@@ -401,7 +432,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
                       boxShadow: '0 4px 12px rgba(236,72,153,0.3)',
                     }}
                   >
-                    View →
+                    Start →
                   </button>
                 </div>
               </div>
@@ -411,9 +442,9 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
               {[
                 { icon: '📍', label: 'Smart Tracking', sub: 'Cycle & symptoms' },
-                { icon: '🤖', label: 'AI Predictions', sub: 'Risk screening' },
-                { icon: '📋', label: 'Personalized Plans', sub: 'Just for you' },
-                { icon: '💬', label: 'Expert Support', sub: 'Anytime, anywhere' },
+                { icon: '🤖', label: 'AI Screening', sub: 'PCOS risk' },
+                { icon: '📋', label: 'Lifestyle Guides', sub: 'Food & exercise' },
+                { icon: '💬', label: 'Community', sub: 'Peer support' },
               ].map((f, i) => (
                 <div key={i} style={{
                   textAlign: 'center', padding: '12px 8px',
@@ -444,7 +475,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
       </section>
 
       {/* ══════════════════════════════
-          DIAGNOSTIC SUITE
+          HEALTH TOOLS
           ══════════════════════════════ */}
       <section
         ref={diagRef}
@@ -463,7 +494,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
           }}>
             <div className="section-pill" style={{ marginBottom: 16 }}>🏥 Comprehensive Suite</div>
             <h2 style={{ fontSize: 'clamp(1.9rem,3.5vw,2.8rem)', fontWeight: 800, color: '#1A0A2E', marginBottom: 12 }}>
-              Diagnostic Suite
+              Health Tools
             </h2>
             <p style={{ color: '#9B6B8A', fontSize: '1.05rem', maxWidth: 480, margin: '0 auto' }}>
               Comprehensive tools for your complete wellness journey
@@ -539,9 +570,9 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             transition: 'all 0.7s ease',
           }}>
             <div className="section-pill" style={{ marginBottom: 16 }}>📈 By the Numbers</div>
-            <h2 style={{ fontWeight: 800, color: '#1A0A2E', marginBottom: 8 }}>SHEra Impact</h2>
+            <h2 style={{ fontWeight: 800, color: '#1A0A2E', marginBottom: 8 }}>SHEra So Far</h2>
             <p style={{ color: '#9B6B8A', fontSize: '1rem' }}>
-              Trusted by thousands of women worldwide
+              An early prototype, growing one member at a time
             </p>
           </div>
 
@@ -550,38 +581,7 @@ const Home = ({ setActiveTab, onOpenLogin, onOpenSignup }) => {
             gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))',
             gap: 20,
           }}>
-            {metrics.map((m, i) => (
-              <div key={i} className="metric-card"
-                style={{
-                  opacity: impactVis ? 1 : 0,
-                  transform: impactVis ? 'none' : 'translateY(28px)',
-                  transition: `all 0.65s ${0.1*i}s ease`,
-                }}
-              >
-                <div style={{
-                  width: 56, height: 56, borderRadius: 18, margin: '0 auto 16px',
-                  background: `${m.color}14`,
-                  border: `2px solid ${m.color}28`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: '1.7rem',
-                  boxShadow: `0 6px 18px ${m.color}20`,
-                }}>
-                  {m.icon}
-                </div>
-                <div style={{
-                  fontWeight: 900, fontSize: 'clamp(2rem,3.5vw,2.8rem)',
-                  lineHeight: 1, color: m.color, marginBottom: 6,
-                  animation: impactVis ? `counter-pulse 0.6s ${0.3+i*0.15}s ease` : 'none',
-                }}>
-                  {i === 0
-                    ? `${(counters[0]/1000).toFixed(1)}k+`
-                    : i === 3
-                    ? `${counters[3]}${m.suffix}`
-                    : `${counters[i]}${m.suffix}`}
-                </div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#6B2A5F' }}>{m.label}</div>
-              </div>
-            ))}
+            {metrics.map((m, i) => <Metric key={m.label} metric={m} index={i} visible={impactVis} />)}
           </div>
         </div>
       </section>

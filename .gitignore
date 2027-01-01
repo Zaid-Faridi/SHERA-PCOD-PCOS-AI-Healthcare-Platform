@@ -20,6 +20,7 @@ build/
 output/
 backend/dist/
 frontend/dist/
+frontend/.vite/
 
 # Python
 __pycache__/

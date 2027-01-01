@@ -2,6 +2,8 @@ const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
 const HealthData = require('../models/HealthData');
+const CommunityPost = require('../models/Community');
+const ContactMessage = require('../models/ContactMessage');
 const User = require('../models/User');
 const { verifyToken } = require('../middleware/auth');
 const {
@@ -275,7 +277,7 @@ router.post('/save-diagnostic', verifyToken, (req, res) => {
 
 
 // @route   GET /api/health/export
-// @desc    Export user's own profile and health records as JSON
+// @desc    Export everything stored about the user as JSON
 // @access  Private
 router.get('/export', verifyToken, async (req, res) => {
   try {
@@ -284,14 +286,27 @@ router.get('/export', verifyToken, async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const healthData = await HealthData.findOne({ user: req.userId });
+    const [healthData, posts, commentedPosts, contactMessages] = await Promise.all([
+      HealthData.findOne({ user: req.userId }),
+      CommunityPost.find({ user: req.userId }).select('title content category tags isAnonymous createdAt'),
+      CommunityPost.find({ 'comments.user': req.userId }).select('title comments'),
+      ContactMessage.find({ user: req.userId }).select('-user')
+    ]);
+
+    // Only the user's own comments, never what other people wrote
+    const communityComments = commentedPosts.flatMap(post => post.comments
+      .filter(comment => comment.user.equals(req.userId))
+      .map(({ content, isAnonymous, createdAt }) => ({ postTitle: post.title, content, isAnonymous, createdAt })));
 
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="shera-health-export-${req.userId}.json"`);
     res.json({
       exportedAt: new Date().toISOString(),
       user,
-      healthData: healthData || null
+      healthData: healthData || null,
+      communityPosts: posts,
+      communityComments,
+      contactMessages
     });
   } catch (error) {
     console.error('Export health data error:', error);

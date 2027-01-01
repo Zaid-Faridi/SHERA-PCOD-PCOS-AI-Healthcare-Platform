@@ -1,8 +1,10 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const router = express.Router();
 const User = require('../models/User');
 const HealthData = require('../models/HealthData');
 const CommunityPost = require('../models/Community');
+const ContactMessage = require('../models/ContactMessage');
 const Doctor = require('../models/Doctor');
 const { verifyToken, generateToken } = require('../middleware/auth');
 const {
@@ -11,6 +13,18 @@ const {
   validateProfileUpdate,
   validateDeleteMe
 } = require('../middleware/validation');
+
+// Stops someone with an open session from guessing the password. Only failed
+// requests count, and the limit is per account.
+const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.userId),
+  message: { message: 'Too many failed attempts, please try again after 15 minutes' }
+});
 
 // @route   POST /api/users/register
 // @desc    Register a new user
@@ -120,7 +134,7 @@ router.get('/profile', verifyToken, async (req, res) => {
 // @route   PUT /api/users/profile
 // @desc    Update user profile (requires currentPassword for email or password change)
 // @access  Private
-router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
+router.put('/profile', verifyToken, passwordLimiter, validateProfileUpdate, async (req, res) => {
   try {
     const user = await User.findById(req.userId).select('+password');
     if (!user) {
@@ -197,10 +211,22 @@ router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
   }
 });
 
+// @route   GET /api/users/count
+// @desc    Number of accounts, shown on the home page
+// @access  Public
+router.get('/count', async (req, res) => {
+  try {
+    res.json({ count: await User.countDocuments() });
+  } catch (error) {
+    console.error('Count users error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // @route   DELETE /api/users/me
 // @desc    Permanently delete own account, health data, community activity and doctor reviews
 // @access  Private
-router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
+router.delete('/me', verifyToken, passwordLimiter, validateDeleteMe, async (req, res) => {
   try {
     const { currentPassword } = req.body;
     const user = await User.findById(req.userId).select('+password');
@@ -216,6 +242,7 @@ router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
     // Delete the user's data first and the account last, so a failure part way
     // through can be retried
     await HealthData.deleteMany({ user: user._id });
+    await ContactMessage.deleteMany({ user: user._id });
     await CommunityPost.deleteMany({ user: user._id });
     await CommunityPost.updateMany(
       { $or: [{ 'comments.user': user._id }, { likes: user._id }, { 'reports.user': user._id }] },

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 /* ────────────────────────────────────────────────────────────
    INLINE SVG ICON SYSTEM (no external dependency needed)
@@ -654,7 +654,7 @@ const ResourceModal = ({ resource, onClose, setActiveTab }) => {
   const card  = darkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.85)';
   const bord  = darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(236,72,153,0.12)';
 
-  const diff = DIFFICULTY_COLORS[resource.difficulty] || DIFFICULTY_COLORS.Beginner;
+  // UNUSED: const diff = DIFFICULTY_COLORS[resource.difficulty] || DIFFICULTY_COLORS.Beginner;
 
   // Close on backdrop click
   const handleBackdrop = (e) => {
@@ -1154,21 +1154,21 @@ const ResourceCard = ({ resource, onClick }) => {
    MAIN RESOURCES COMPONENT
    ──────────────────────────────────────────────────────────── */
 const Resources = ({ setActiveTab }) => {
-  // ── PRESERVED from original ──
-  const articles = [
-    {
-      id: 1,
-      title: 'Understanding PCOS: Symptoms, Causes, and Care',
-      excerpt: 'A clear overview of PCOS/PCOD, common symptoms, and evidence-based lifestyle strategies.',
-      content: 'PCOS (Polycystic Ovary Syndrome) affects hormone levels and can impact menstrual cycles, fertility, and metabolic health. Effective management often includes nutrition adjustments, regular exercise, stress reduction, and medical guidance where appropriate. Early detection and consistent tracking help tailor care to each person.'
-    },
-    {
-      id: 2,
-      title: 'Nutrition Basics for PCOS',
-      excerpt: 'Practical tips for blood sugar balance, fiber intake, and anti-inflammatory foods.',
-      content: 'Balanced meals with protein, fiber, and healthy fats support stable energy and hormone balance. Focus on whole foods, minimize ultra-processed snacks, and personalize meals based on symptom responses.'
-    }
-  ];
+  // UNUSED: original article list, no longer shown on this page
+  // const articles = [
+  //   {
+  //     id: 1,
+  //     title: 'Understanding PCOS: Symptoms, Causes, and Care',
+  //     excerpt: 'A clear overview of PCOS/PCOD, common symptoms, and evidence-based lifestyle strategies.',
+  //     content: 'PCOS (Polycystic Ovary Syndrome) affects hormone levels and can impact menstrual cycles, fertility, and metabolic health. Effective management often includes nutrition adjustments, regular exercise, stress reduction, and medical guidance where appropriate. Early detection and consistent tracking help tailor care to each person.'
+  //   },
+  //   {
+  //     id: 2,
+  //     title: 'Nutrition Basics for PCOS',
+  //     excerpt: 'Practical tips for blood sugar balance, fiber intake, and anti-inflammatory foods.',
+  //     content: 'Balanced meals with protein, fiber, and healthy fats support stable energy and hormone balance. Focus on whole foods, minimize ultra-processed snacks, and personalize meals based on symptom responses.'
+  //   }
+  // ];
 
   const [selectedArticle, setSelectedArticle] = useState(null); // original state preserved
 

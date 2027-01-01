@@ -3,18 +3,11 @@ import React from 'react';
 const Footer = ({ setActiveTab }) => {
   const quickLinks = [
     { name: 'Community',      tab: 'community',       icon: '👭' },
-    { name: 'Doctors',        tab: 'resources',       icon: '🩺' },
+    { name: 'Doctors',        tab: 'doctors',         icon: '🩺' },
     { name: 'Tracker',        tab: 'tracker',         icon: '📅' },
     { name: 'Early Detection',tab: 'early-detection', icon: '🔍' },
     { name: 'Resources',      tab: 'resources',       icon: '📚' },
     { name: 'Contact',        tab: 'contact',         icon: '✉️' },
-  ];
-
-  const socials = [
-    { icon: '𝕏', label: 'Twitter',   href: '#' },
-    { icon: '📘', label: 'Facebook',  href: '#' },
-    { icon: '📸', label: 'Instagram', href: '#' },
-    { icon: '▶️', label: 'YouTube',   href: '#' },
   ];
 
   return (
@@ -59,34 +52,6 @@ const Footer = ({ setActiveTab }) => {
               Empowering women through compassionate clinical intelligence.
             </p>
 
-            {/* Social links */}
-            <div style={{ display: 'flex', gap: 10 }}>
-              {socials.map((s, i) => (
-                <a key={i} href={s.href} aria-label={s.label}
-                  style={{
-                    width: 38, height: 38, borderRadius: 10,
-                    background: 'rgba(255,255,255,0.7)',
-                    border: '1px solid rgba(236,72,153,0.14)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: '1rem', textDecoration: 'none',
-                    transition: 'all 0.25s ease',
-                    boxShadow: '0 2px 8px rgba(159,18,57,0.06)',
-                  }}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.background = 'rgba(225,29,72,0.08)';
-                    e.currentTarget.style.borderColor = 'rgba(225,29,72,0.25)';
-                    e.currentTarget.style.transform = 'translateY(-3px)';
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.background = 'rgba(255,255,255,0.7)';
-                    e.currentTarget.style.borderColor = 'rgba(236,72,153,0.14)';
-                    e.currentTarget.style.transform = 'none';
-                  }}
-                >
-                  {s.icon}
-                </a>
-              ))}
-            </div>
           </div>
 
           {/* Quick Links */}
@@ -127,32 +92,17 @@ const Footer = ({ setActiveTab }) => {
             </div>
           </div>
 
-          {/* Newsletter / trust */}
+          {/* About */}
           <div>
             <h4 style={{
               fontWeight: 800, fontSize: '0.8rem', color: '#E11D48',
               letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 20,
             }}>
-              Stay in the Loop
+              About SHEra
             </h4>
             <p style={{ fontSize: '0.85rem', color: '#9B6B8A', lineHeight: 1.65, marginBottom: 16 }}>
-              Get wellness tips and PCOS insights delivered to your inbox.
+              SHEra is a prototype. It can help you prepare for a doctor's visit, but it cannot replace one.
             </p>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                type="email"
-                placeholder="your@email.com"
-                className="aura-input"
-                style={{ flex: 1, padding: '10px 14px', fontSize: '0.85rem' }}
-              />
-              <button
-                className="aura-button"
-                style={{ padding: '10px 18px', fontSize: '0.85rem', borderRadius: 12, flexShrink: 0 }}
-              >
-                →
-              </button>
-            </div>
-
             {/* Trust badges */}
             <div style={{ marginTop: 24, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {['🩺 Screening only', '⚠️ Not a diagnosis'].map((b, i) => (
@@ -176,27 +126,13 @@ const Footer = ({ setActiveTab }) => {
           justifyContent: 'space-between', alignItems: 'center', gap: 12,
         }}>
           <p style={{ fontSize: '0.78rem', color: '#9B6B8A' }}>
-            © 2026 SHEra AI. All rights reserved.
+            © {new Date().getFullYear()} SHEra AI. All rights reserved.
           </p>
 
           <p style={{ fontSize: '0.75rem', color: '#B89AAA', textAlign: 'center', flex: 1, padding: '0 16px' }}>
             ⚕️ Educational information only, not medical advice. Consult a professional.
           </p>
 
-          <div style={{ display: 'flex', gap: 16 }}>
-            {['Privacy Policy', 'Terms of Use', 'Cookie Policy'].map((l, i) => (
-              <a key={i} href="#"
-                style={{
-                  fontSize: '0.78rem', color: '#9B6B8A',
-                  textDecoration: 'none', transition: 'color 0.2s ease',
-                }}
-                onMouseEnter={e => e.currentTarget.style.color = '#E11D48'}
-                onMouseLeave={e => e.currentTarget.style.color = '#9B6B8A'}
-              >
-                {l}
-              </a>
-            ))}
-          </div>
         </div>
       </div>
 

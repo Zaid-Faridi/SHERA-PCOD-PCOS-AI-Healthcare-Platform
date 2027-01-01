@@ -1,19 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import Header from '../common/Header';
-import Results from "../common/Results";
-import Tracker from '../common/Tracker';
-import Resources from '../common/Resources';
 import Home from '../common/Home';
-import Onboarding from '../common/Onboarding';
-import EarlyDetection from '../common/EarlyDetection';
-import Doctors from '../common/Doctors';
-import Community from '../common/Community';
-import Contact from '../common/Contact';
-import History from '../common/History';
-import { calculateBMI, assessRisk } from '../../utils/healthUtils';
 import { apiRequest } from '../../api';
 import MobileNav from '../common/MobileNav';
 import Footer from '../common/Footer';
+
+// Loaded when first opened, so the home page does not wait for charts or PDF code
+const Results = lazy(() => import('../common/Results'));
+const Tracker = lazy(() => import('../common/Tracker'));
+const Resources = lazy(() => import('../common/Resources'));
+const Onboarding = lazy(() => import('../common/Onboarding'));
+const EarlyDetection = lazy(() => import('../common/EarlyDetection'));
+const Doctors = lazy(() => import('../common/Doctors'));
+const Community = lazy(() => import('../common/Community'));
+const Contact = lazy(() => import('../common/Contact'));
+const History = lazy(() => import('../common/History'));
+const Account = lazy(() => import('../common/Account'));
 
 const PROFILE_KEY = 'shera_profile';
 const EMPTY_PROFILE = {
@@ -59,6 +61,13 @@ const SHEraApp = () => {
     setActiveTab('home');
   };
 
+  // Keeps the login token unless the server sent a new one
+  const handleUserChange = (changes) => {
+    const updated = { ...currentUser, ...changes };
+    localStorage.setItem('shera_user', JSON.stringify(updated));
+    setCurrentUser(updated);
+  };
+
   const rememberProfile = (profile) => {
     sessionStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
     setUserData(profile);
@@ -74,14 +83,17 @@ const SHEraApp = () => {
     }
   };
 
-  const saveProfile = async (profile) => {
-    rememberProfile(profile);
-    if (!currentUser) return;
+  const saveProfileToAccount = async (profile) => {
     try {
       await apiRequest('/api/health/profile', { method: 'PUT', body: JSON.stringify(profile) });
     } catch (err) {
       console.error('Could not save profile to account:', err);
     }
+  };
+
+  const saveProfile = async (profile) => {
+    rememberProfile(profile);
+    if (currentUser) await saveProfileToAccount(profile);
   };
 
   useEffect(() => {
@@ -110,6 +122,8 @@ const SHEraApp = () => {
       localStorage.setItem('shera_user', JSON.stringify(data));
       setCurrentUser(data);
       if (authMode === 'login') loadSavedProfile();
+      // Keep a profile filled in before signing up
+      else if (userData !== EMPTY_PROFILE) saveProfileToAccount(userData);
       setAuthOpen(false);
       setAuthFormData({ name: '', email: '', password: '' });
     } catch (err) {
@@ -140,65 +154,6 @@ const SHEraApp = () => {
     'Headaches'
   ];
 
-  const lifestyleOptions = [
-    'Sedentary lifestyle',
-    'High sugar diet',
-    'Stressful job',
-    'Irregular sleep',
-    'Smoking',
-    'Alcohol consumption',
-    'Poor dietary habits'
-  ];
-
-  const generateRecommendations = (riskScore, data) => {
-    const recommendations = [];
-
-    if (data.symptoms?.includes('Irregular periods') || data.cycleRegularity === 'irregular') {
-      recommendations.push({
-        category: 'Cycle Health',
-        text: 'Consider tracking your menstrual cycle more closely and consult with a healthcare provider about regulating your cycle.'
-      });
-    }
-
-    const bmi = calculateBMI();
-    if (bmi !== null && bmi >= 25) {
-      recommendations.push({
-        category: 'Weight Management',
-        text: 'Aim for gradual weight loss through a balanced diet and regular exercise. Even 5-10% weight loss can significantly improve symptoms.'
-      });
-    }
-
-    if (data.lifestyleFactors?.includes('Sedentary lifestyle')) {
-      recommendations.push({
-        category: 'Exercise',
-        text: 'Incorporate at least 30 minutes of moderate exercise most days of the week. Walking, swimming, or yoga can be good starting points.'
-      });
-    }
-
-    if (data.lifestyleFactors?.includes('High sugar diet') || data.lifestyleFactors?.includes('Poor dietary habits')) {
-      recommendations.push({
-        category: 'Nutrition',
-        text: 'Focus on a balanced diet with plenty of fiber, lean proteins, and healthy fats. Limit processed foods and sugars.'
-      });
-    }
-
-    if (data.symptoms?.includes('Mood swings') || data.lifestyleFactors?.includes('Stressful job')) {
-      recommendations.push({
-        category: 'Mental Health',
-        text: 'Practice stress-reduction techniques like meditation, deep breathing, or mindfulness. Consider speaking with a mental health professional.'
-      });
-    }
-
-    if (recommendations.length === 0) {
-      recommendations.push({
-        category: 'General Health',
-        text: 'Maintain your current healthy lifestyle with regular check-ups and continue monitoring any changes in your symptoms.'
-      });
-    }
-
-    return recommendations;
-  };
-
   return (
     <div className={`min-h-screen ${theme === 'light' ? 'theme-light' : ''} bg-dark text-soft-white`}>
       {/* Header */}
@@ -217,12 +172,9 @@ const SHEraApp = () => {
 
       {/* Main Content: add top padding to avoid overlap with sticky header */}
       <main className="mx-auto bg-dark pt-16">
+        <Suspense fallback={<p role="status" className="text-center" style={{ padding: '120px 0', color: '#6B2A5F' }}>Loading...</p>}>
         {activeTab === 'home' && (
-          <Home 
-            setActiveTab={setActiveTab}
-            onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
-            onOpenSignup={() => { setAuthMode('signup'); setAuthOpen(true); }}
-          />
+          <Home setActiveTab={setActiveTab} />
         )}
         {activeTab === 'onboarding' && (
           <Onboarding 
@@ -250,6 +202,14 @@ const SHEraApp = () => {
             onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
           />
         )}
+        {activeTab === 'account' && (
+          <Account
+            currentUser={currentUser}
+            onUserChange={handleUserChange}
+            onDeleted={() => { handleLogout(); alert('Your account and data have been deleted.'); }}
+            onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
+          />
+        )}
         {activeTab === 'tracker' && (
           <Tracker
             cycleData={cycleData}
@@ -267,7 +227,8 @@ const SHEraApp = () => {
             onOpenLogin={() => { setAuthMode('login'); setAuthOpen(true); }}
           />
         )}
-        {activeTab === 'contact' && <Contact setActiveTab={setActiveTab} />}
+        {activeTab === 'contact' && <Contact setActiveTab={setActiveTab} currentUser={currentUser} />}
+        </Suspense>
       </main>
 
       {/* Auth Modal */}

@@ -484,6 +484,47 @@ const ReportedContent = ({ onContentChange }) => {
 };
 
 /* ────────────────────────────────────────────────
+   CONTACT MESSAGES (admins only)
+   ──────────────────────────────────────────────── */
+const ContactMessages = () => {
+  const [messages, setMessages] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/api/contact')
+      .then(data => { if (active) setMessages(data); })
+      .catch(err => { if (active) setError(errorText(err)); });
+    return () => { active = false; };
+  }, []);
+
+  const remove = async (id) => {
+    if (!window.confirm('Delete this message?')) return;
+    setError('');
+    try {
+      await send(`/api/contact/${id}`, 'DELETE');
+      setMessages(previous => previous.filter(message => message._id !== id));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  return (
+    <section style={{ ...cardStyle, marginBottom: 24 }}>
+      <h2 style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E' }}>Contact messages ({messages.length})</h2>
+      <ErrorMessage>{error}</ErrorMessage>
+      {messages.map(message => (
+        <div key={message._id} style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(236,72,153,0.14)' }}>
+          <p style={{ ...textStyle, fontWeight: 700 }}>{message.name} ({message.email}) · {formatTime(message.createdAt)}</p>
+          <p style={{ ...textStyle, margin: '4px 0 8px' }}>{message.message}</p>
+          <button type="button" style={smallButton} onClick={() => remove(message._id)}>Delete message</button>
+        </div>
+      ))}
+    </section>
+  );
+};
+
+/* ────────────────────────────────────────────────
    CREATE POST MODAL
    ──────────────────────────────────────────────── */
 const CreatePostModal = ({ onClose, onCreated }) => {
@@ -797,6 +838,7 @@ const Community = ({ setActiveTab, currentUser, onOpenLogin }) => {
         {/* ── LEFT MAIN COLUMN ── */}
         <div>
           {feed.canModerate && <ReportedContent onContentChange={() => loadPosts(1)} />}
+          {feed.canModerate && <ContactMessages />}
 
           {/* Search */}
           <div style={{ position: 'relative', marginBottom: 20 }}>
