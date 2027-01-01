@@ -3,6 +3,28 @@ const router = express.Router();
 const CommunityPost = require('../models/Community');
 const { verifyToken } = require('../middleware/auth');
 
+const ANONYMOUS_USER = { name: 'Anonymous' };
+
+/**
+ * Shapes a populated post for the API. Anonymous posts must not expose the
+ * author's name or id, including through the author's own comments or likes,
+ * so likes are returned as a count.
+ */
+const toPublicPost = (post) => {
+  const data = post.toObject();
+  data.likes = data.likes.length;
+
+  if (data.isAnonymous) {
+    const authorId = String(data.user?._id);
+    data.user = ANONYMOUS_USER;
+    data.comments = data.comments.map(comment => (
+      String(comment.user?._id) === authorId ? { ...comment, user: ANONYMOUS_USER } : comment
+    ));
+  }
+
+  return data;
+};
+
 // @route   GET /api/community/posts
 // @desc    Get all community posts with pagination
 // @access  Public
@@ -26,7 +48,7 @@ router.get('/posts', async (req, res) => {
     const total = await CommunityPost.countDocuments(query);
     
     res.json({
-      posts,
+      posts: posts.map(toPublicPost),
       totalPages: Math.ceil(total / limit),
       currentPage: page
     });
@@ -49,7 +71,7 @@ router.get('/posts/:id', async (req, res) => {
       return res.status(404).json({ message: 'Post not found' });
     }
     
-    res.json(post);
+    res.json(toPublicPost(post));
   } catch (error) {
     console.error('Fetch post by id error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -75,7 +97,7 @@ router.post('/posts', verifyToken, async (req, res) => {
     const populatedPost = await CommunityPost.findById(post._id)
       .populate('user', 'name');
     
-    res.status(201).json(populatedPost);
+    res.status(201).json(toPublicPost(populatedPost));
   } catch (error) {
     console.error('Create post error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -107,7 +129,7 @@ router.post('/posts/:id/comments', verifyToken, async (req, res) => {
       .populate('user', 'name')
       .populate('comments.user', 'name');
     
-    res.status(201).json(updatedPost);
+    res.status(201).json(toPublicPost(updatedPost));
   } catch (error) {
     console.error('Add comment error:', error);
     res.status(500).json({ message: 'Server error' });

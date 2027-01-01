@@ -32,13 +32,13 @@ const validateRegister = [
     .isLength({ min: 8 }).withMessage('Password must be at least 8 characters long'),
   body('age')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 10, max: 120 }).withMessage('Age must be between 10 and 120'),
+    .isFloat({ min: 12, max: 80 }).withMessage('Age must be between 12 and 80'),
   body('height')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 50, max: 250 }).withMessage('Height must be between 50 and 250 cm'),
+    .isFloat({ min: 100, max: 250 }).withMessage('Height must be between 100 and 250 cm'),
   body('weight')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 20, max: 300 }).withMessage('Weight must be between 20 and 300 kg'),
+    .isFloat({ min: 30, max: 200 }).withMessage('Weight must be between 30 and 200 kg'),
   body('diagnosedWithPCOS')
     .optional()
     .isBoolean().withMessage('diagnosedWithPCOS must be a boolean'),
@@ -81,13 +81,13 @@ const validateProfileUpdate = [
     .isString().withMessage('currentPassword must be a string'),
   body('age')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 10, max: 120 }).withMessage('Age must be between 10 and 120'),
+    .isFloat({ min: 12, max: 80 }).withMessage('Age must be between 12 and 80'),
   body('height')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 50, max: 250 }).withMessage('Height must be between 50 and 250 cm'),
+    .isFloat({ min: 100, max: 250 }).withMessage('Height must be between 100 and 250 cm'),
   body('weight')
     .optional({ checkFalsy: true })
-    .isFloat({ min: 20, max: 300 }).withMessage('Weight must be between 20 and 300 kg'),
+    .isFloat({ min: 30, max: 200 }).withMessage('Weight must be between 30 and 200 kg'),
   body('diagnosedWithPCOS')
     .optional()
     .isBoolean().withMessage('diagnosedWithPCOS must be a boolean'),

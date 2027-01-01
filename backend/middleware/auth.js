@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/User');
 
 /**
  * Middleware to strictly verify JWT token.
@@ -36,6 +37,22 @@ const verifyToken = (req, res, next) => {
     next();
   } catch (error) {
     return res.status(401).json({ message: 'Not authorized, token failed' });
+  }
+};
+
+/**
+ * Middleware that only lets admins through. Must run after verifyToken.
+ * The role is read from the database so revoking it takes effect immediately.
+ */
+const requireAdmin = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.userId).select('role');
+    if (user?.role !== 'admin') {
+      return res.status(403).json({ message: 'Admin access required' });
+    }
+    next();
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -78,6 +95,7 @@ const generateToken = (id) => {
 
 module.exports = {
   verifyToken,
+  requireAdmin,
   optionalAuth,
   generateToken
 };

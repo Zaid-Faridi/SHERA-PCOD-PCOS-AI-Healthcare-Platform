@@ -203,7 +203,8 @@ Model metrics are exported automatically during training to `models/tabular_metr
 *   **Auth:** `POST /api/auth/register`, `POST /api/auth/login`
 *   **Tracking:** `POST /api/health/log`, `GET /api/health/history`
 *   **Diagnostics:** `POST /api/health/save-diagnostic`
-*   **Community:** `GET /api/community/posts`, `POST /api/community/create`
+*   **Community:** `GET /api/community/posts`, `POST /api/community/posts`
+*   **Doctors:** `GET /api/doctors`, `POST /api/doctors` (admin only; set `role: "admin"` on the user in MongoDB)
 
 ### AI Engine API (`localhost:5000`)
 *   **Health Check:** `GET /api/health`

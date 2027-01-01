@@ -13,13 +13,19 @@ const UserSchema = new mongoose.Schema({
     unique: true,
     trim: true,
     lowercase: true,
-    match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email']
+    match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email']
   },
   password: {
     type: String,
     required: [true, 'Password is required'],
     minlength: 6,
     select: false
+  },
+  // Never set from a request body; grant admin directly in the database
+  role: {
+    type: String,
+    enum: ['user', 'admin'],
+    default: 'user'
   },
   age: {
     type: Number,

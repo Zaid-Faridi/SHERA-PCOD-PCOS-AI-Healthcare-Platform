@@ -10,6 +10,7 @@ import Doctors from '../common/Doctors';
 import Community from '../common/Community';
 import Contact from '../common/Contact';
 import { calculateBMI, assessRisk } from '../../utils/healthUtils';
+import { apiRequest } from '../../api';
 import MobileNav from '../common/MobileNav';
 import Footer from '../common/Footer';
 
@@ -40,28 +41,21 @@ const SHEraApp = () => {
     setAuthError('');
     setAuthLoading(true);
 
-    const endpoint = authMode === 'signup' 
-      ? 'http://localhost:5001/api/users/register' 
-      : 'http://localhost:5001/api/users/login';
+    const endpoint = authMode === 'signup' ? '/api/users/register' : '/api/users/login';
 
     try {
-      const res = await fetch(endpoint, {
+      const data = await apiRequest(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(authFormData)
       });
-      const data = await res.json();
-      
-      if (!res.ok) {
-        throw new Error(data.message || 'Authentication failed');
-      }
 
       localStorage.setItem('shera_user', JSON.stringify(data));
       setCurrentUser(data);
       setAuthOpen(false);
       setAuthFormData({ name: '', email: '', password: '' });
     } catch (err) {
-      setAuthError(err.message);
+      // Prefer the specific field error over the generic "Validation failed"
+      setAuthError(err.data?.errors?.[0]?.message || err.message);
     } finally {
       setAuthLoading(false);
     }
