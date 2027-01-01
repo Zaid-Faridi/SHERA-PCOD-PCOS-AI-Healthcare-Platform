@@ -279,6 +279,7 @@ const Onboarding = ({ setActiveTab, userData, setUserData, imageFile, setImageFi
         severity: data.severity,
         confidence: data.confidence,
         image_provided: data.image_provided,
+        image_class: data.image_class || null,
         limited_input: data.limited_input,
         image_confidence_note: data.image_confidence_note || "",
         heatmap_image: data.heatmap_image || null,
@@ -794,7 +795,7 @@ const Onboarding = ({ setActiveTab, userData, setUserData, imageFile, setImageFi
                         border: '1px dashed rgba(236,72,153,0.3)',
                         marginBottom: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12
                       }}>
-                        <input type="file" accept="image/*" ref={fileInputRef} onChange={e => {
+                        <input type="file" accept="image/png,image/jpeg" ref={fileInputRef} onChange={e => {
                           if (e.target.files[0]) setImageFile(e.target.files[0]);
                         }} style={{ display: 'none' }} />
                         
@@ -804,7 +805,7 @@ const Onboarding = ({ setActiveTab, userData, setUserData, imageFile, setImageFi
                           </div>
                           <div>
                             <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Optional: Ultrasound Image</div>
-                            <div style={{ fontSize: '0.75rem', color: '#9B6B8A' }}>Include a scan in your assessment</div>
+                            <div style={{ fontSize: '0.75rem', color: '#9B6B8A' }}>Read separately. It does not change your risk score</div>
                           </div>
                         </div>
 

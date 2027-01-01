@@ -7,10 +7,7 @@ import numpy as np
 import pandas as pd
 import joblib
 from PIL import Image
-import tensorflow as tf
-import base64
-import io
-import cv2
+from ultrasound import UltrasoundReader
 
 app = Flask(__name__)
 
@@ -59,7 +56,7 @@ def index():
 @app.route('/api/health', methods=['GET'])
 def health():
     tabular_loaded = bool(tabular_model is not None and tabular_features is not None)
-    image_loaded = bool(image_model is not None)
+    image_loaded = ultrasound_reader is not None
     return jsonify({
         "status": "healthy",
         "service": "PCOS AI Inference Engine",
@@ -76,22 +73,10 @@ def health():
 model_dir = "models"
 tabular_model_path = os.path.join(model_dir, "tabular_model.pkl")
 tabular_features_path = os.path.join(model_dir, "tabular_features.pkl")
-image_model_keras_path = os.path.join(model_dir, "image_model.keras")
-image_model_h5_path = os.path.join(model_dir, "image_model.h5")
-class_names_path = os.path.join(model_dir, "class_names.json")
 
 tabular_model = None
 tabular_features = None
-image_model = None
-class_names = ["infected", "noninfected"]
-
-if os.path.exists(class_names_path):
-    try:
-        with open(class_names_path, "r") as f:
-            class_names = json.load(f)
-        app.logger.info(f"Class names loaded: {class_names}")
-    except Exception as e:
-        app.logger.warning(f"Could not load class_names.json: {e}")
+ultrasound_reader = None
 
 if os.path.exists(tabular_model_path) and os.path.exists(tabular_features_path):
     try:
@@ -101,56 +86,38 @@ if os.path.exists(tabular_model_path) and os.path.exists(tabular_features_path):
     except Exception as e:
         app.logger.exception(f"Failed to load tabular model: {e}")
 
-# Ultrasound scoring is off by default. The current image model was trained on a
-# dataset whose "noninfected" class is augmented copies of about four scans, some
-# of which also appear under "infected", so its score is not meaningful.
-# Only enable it with a model trained and tested on separate patients.
-ULTRASOUND_SCORING_ENABLED = os.environ.get("ULTRASOUND_SCORING_ENABLED", "false").strip().lower() == "true"
+# The scan reading is shown next to the risk score and never changes it. The reader was
+# tested on one ultrasound machine with only 10 plain normal scans, and the clinical and
+# scan data come from different people, so there is no evidence for how to combine them.
+ULTRASOUND_SCORING_ENABLED = os.environ.get("ULTRASOUND_SCORING_ENABLED", "true").strip().lower() == "true"
 
-if ULTRASOUND_SCORING_ENABLED and os.path.exists(image_model_keras_path):
+if ULTRASOUND_SCORING_ENABLED:
     try:
-        image_model = tf.keras.models.load_model(image_model_keras_path)
-        app.logger.info(f"Image model loaded from {image_model_keras_path}.")
+        ultrasound_reader = UltrasoundReader(model_dir)
+        app.logger.info("Ultrasound reader loaded successfully.")
     except Exception as e:
-        app.logger.warning(f"Failed to load {image_model_keras_path}: {e}")
+        app.logger.exception(f"Failed to load ultrasound reader: {e}")
 
-if ULTRASOUND_SCORING_ENABLED and image_model is None and os.path.exists(image_model_h5_path):
-    try:
-        image_model = tf.keras.models.load_model(image_model_h5_path)
-        app.logger.info(f"Image model loaded from fallback {image_model_h5_path}.")
-    except Exception as e:
-        app.logger.warning(f"Failed to load fallback {image_model_h5_path}: {e}")
+ULTRASOUND_NOTES = {
+    "infected": "The scan looks similar to scans labelled polycystic. This is not a diagnosis, and it did not change your risk score. Ask a doctor to review the scan.",
+    "uninfected": "The polycystic pattern was not found in this scan. This does not rule out PCOS, and it did not change your risk score.",
+    "unfamiliar": "This scan could not be read. It looks different from the scans the model learned from, which came from one ultrasound machine. Your result is based on clinical data only.",
+    "unclear": "The scan result was too close to call, so no answer is given. Your result is based on clinical data only.",
+}
 
-def infected_probability(raw):
+def read_ultrasound(img):
     """
-    Derives P(infected) from the model's raw sigmoid output based on class_names.
-    If class 0 is 'infected', raw is P(class 1) = P(noninfected), so P(infected) = 1.0 - raw.
-    If class 1 is 'infected', raw is P(class 1) = P(infected).
+    Returns the scan reading: class "infected", "uninfected" or "other", with a note
+    for the user. Images that are not scans are "other" too, so a wrong upload never
+    blocks the clinical result.
     """
-    raw_val = float(raw)
-    if class_names and len(class_names) >= 2:
-        if class_names[0].lower() == "infected":
-            return float(np.clip(1.0 - raw_val, 0.0, 1.0))
-        elif class_names[1].lower() == "infected":
-            return float(np.clip(raw_val, 0.0, 1.0))
-    return float(np.clip(1.0 - raw_val, 0.0, 1.0))
-
-def preprocess_pil(img):
-    """
-    Preprocesses a PIL Image, numpy array, or image file path:
-    Converts to RGB, resizes to (128, 128), casts to float32, adds batch dim.
-    NO extra rescaling is performed here since the CNN model contains layers.Rescaling(1./255).
-    Returns numpy array of shape (1, 128, 128, 3).
-    """
-    if isinstance(img, (str, os.PathLike)):
-        img = Image.open(img)
-    elif isinstance(img, np.ndarray):
-        img = Image.fromarray(img)
-    img_rgb = img.convert("RGB")
-    img_resized = img_rgb.resize((128, 128))
-    img_array = np.array(img_resized, dtype=np.float32)
-    img_batch = np.expand_dims(img_array, axis=0)
-    return img_batch
+    is_valid, validation_msg = validate_ultrasound_image(img)
+    if not is_valid:
+        return {"class": "other", "reason": "not_ultrasound", "probability": None, "heatmap_image": None,
+                "note": validation_msg + " Your result is based on clinical data only."}
+    reading = ultrasound_reader.read(img)
+    reading["note"] = ULTRASOUND_NOTES[reading["reason"] or reading["class"]]
+    return reading
 
 def validate_ultrasound_image(img_input):
     """
@@ -194,7 +161,7 @@ def validate_ultrasound_image(img_input):
         # Ultrasounds are grayscale: avg saturation should be low (threshold: 0.18)
         # Colorful photos like selfies and landscapes typically have saturation > 0.18
         if avg_saturation > 0.18:
-            return False, "This does not appear to be an ultrasound image. The image contains too much color. Ultrasound scans are typically grayscale. Please upload a valid ovarian ultrasound report."
+            return False, "This does not appear to be an ultrasound image. The image contains too much color. Ultrasound scans are typically grayscale. Please upload an ovarian ultrasound scan image."
 
         # Check 3: Dark background ratio — ultrasound images have significant dark areas
         gray = np.mean(img_array, axis=2)
@@ -202,7 +169,7 @@ def validate_ultrasound_image(img_input):
 
         # Ultrasounds typically have a dark background (threshold: 0.10)
         if dark_pixel_ratio < 0.10:
-            return False, "This does not appear to be an ultrasound image. Ultrasound scans typically have a dark background. Please upload a valid ovarian ultrasound report."
+            return False, "This does not appear to be an ultrasound image. Ultrasound scans typically have a dark background. Please upload an ovarian ultrasound scan image."
 
         # Check 4: Intensity distribution — ultrasound images have a specific histogram
         # They tend to be dark-heavy with some bright tissue echo spots
@@ -210,102 +177,13 @@ def validate_ultrasound_image(img_input):
 
         # If the image is mostly bright with very little dark background, it's likely not an ultrasound
         if bright_pixel_ratio > 0.5 and dark_pixel_ratio < 0.15:
-            return False, "This does not appear to be an ultrasound image. The image is too bright to be a medical scan. Please upload a valid ovarian ultrasound report."
+            return False, "This does not appear to be an ultrasound image. The image is too bright to be a medical scan. Please upload an ovarian ultrasound scan image."
 
         return True, "Valid ultrasound image"
 
     except Exception as e:
         app.logger.exception("Image validation failed with exception")
         return False, "Could not process the image. Please upload a valid image file (JPG, PNG)."
-
-def generate_gradcam_base64(img_input, model):
-    """
-    Generates a Grad-CAM heatmap overlay for the given image and model,
-    targeting P(infected), returning a base64-encoded JPEG image string.
-    Accepts a PIL Image, numpy array, or image file path.
-    """
-    try:
-        if isinstance(img_input, Image.Image):
-            img_orig_rgb = np.array(img_input.convert("RGB"))
-        elif isinstance(img_input, np.ndarray):
-            if len(img_input.shape) == 2:
-                img_orig_rgb = cv2.cvtColor(img_input, cv2.COLOR_GRAY2RGB)
-            elif img_input.shape[2] == 4:
-                img_orig_rgb = cv2.cvtColor(img_input, cv2.COLOR_RGBA2RGB)
-            else:
-                img_orig_rgb = img_input.copy()
-        elif isinstance(img_input, (str, os.PathLike)):
-            img_orig = cv2.imread(str(img_input))
-            if img_orig is None:
-                return None
-            img_orig_rgb = cv2.cvtColor(img_orig, cv2.COLOR_BGR2RGB)
-        else:
-            return None
-
-        # Consistent preprocessing with preprocess_pil
-        img_tensor = preprocess_pil(img_orig_rgb)
-
-        # Find the last Conv2D or functional layer in model
-        conv_layer = None
-        for layer in reversed(model.layers):
-            if isinstance(layer, tf.keras.layers.Conv2D) or 'conv' in layer.name.lower():
-                conv_layer = layer
-                break
-
-        if conv_layer is None:
-            return None
-
-        # Layer-by-layer forward tape pass for Keras 3 Sequential compatibility
-        with tf.GradientTape() as tape:
-            x = img_tensor
-            conv_output = None
-            for layer in model.layers:
-                x = layer(x)
-                if layer.name == conv_layer.name:
-                    conv_output = x
-                    tape.watch(conv_output)
-
-            # Target score: P(infected)
-            # If class 0 is infected, output x[0][0] is P(noninfected), so P(infected) is 1.0 - x[0][0]
-            if class_names and class_names[0].lower() == "infected":
-                loss = 1.0 - x[0][0]
-            else:
-                loss = x[0][0]
-
-        grads = tape.gradient(loss, conv_output)
-        if grads is None:
-            return None
-        pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
-
-        conv_output_np = conv_output[0].numpy()
-        pooled_grads_np = pooled_grads.numpy()
-
-        heatmap = conv_output_np @ pooled_grads_np[..., np.newaxis]
-        heatmap = np.squeeze(heatmap)
-
-        heatmap = np.maximum(heatmap, 0)
-        max_val = np.max(heatmap)
-        if max_val > 0:
-            heatmap = heatmap / max_val
-
-        heatmap_resized = cv2.resize(heatmap, (img_orig_rgb.shape[1], img_orig_rgb.shape[0]))
-        heatmap_uint8 = np.uint8(255 * heatmap_resized)
-
-        heatmap_colored = cv2.applyColorMap(heatmap_uint8, cv2.COLORMAP_JET)
-        heatmap_colored = cv2.cvtColor(heatmap_colored, cv2.COLOR_BGR2RGB)
-
-        superimposed = cv2.addWeighted(img_orig_rgb, 0.6, heatmap_colored, 0.4, 0)
-
-        is_success, buffer = cv2.imencode(".jpg", cv2.cvtColor(superimposed, cv2.COLOR_RGB2BGR))
-        if not is_success:
-            return None
-
-        b64_str = base64.b64encode(buffer).decode("utf-8")
-        return f"data:image/jpeg;base64,{b64_str}"
-
-    except Exception:
-        app.logger.exception("Grad-CAM generation failed")
-        return None
 
 def build_row(data_dict):
     """
@@ -377,8 +255,8 @@ def predict_tabular():
 
 @app.route('/api/predict/image', methods=['POST'])
 def predict_image():
-    if not image_model:
-        return jsonify({"error": "Image model unavailable."}), 503
+    if not ultrasound_reader:
+        return jsonify({"error": "Ultrasound reader unavailable."}), 503
 
     if 'file' not in request.files:
         return jsonify({"error": "No file uploaded. Please upload an image file."}), 400
@@ -396,28 +274,14 @@ def predict_image():
         if img.format not in ("JPEG", "PNG"):
             return jsonify({"error": f"Unsupported image format: {img.format}. Please upload a JPEG or PNG image."}), 400
 
-        # Validate that the image is actually an ultrasound
-        is_valid, validation_msg = validate_ultrasound_image(img)
-        if not is_valid:
-            return jsonify({
-                "error": "invalid_image",
-                "message": validation_msg,
-                "suggestion": "Please upload an ovarian ultrasound scan image (grayscale medical imaging)."
-            }), 400
-
-        # Preprocess using preprocess_pil
-        img_tensor = preprocess_pil(img)
-
-        # Single-image inference without .predict() overhead
-        raw_pred = float(image_model(img_tensor, training=False)[0][0].numpy())
-        prob_infected = infected_probability(raw_pred)
-        risk = prob_infected * 100.0
-        is_infected = prob_infected >= 0.5
-
+        reading = read_ultrasound(img)
+        probability = reading["probability"]
         result = {
-            "prediction": 1 if is_infected else 0, # Map to Tabular's 1 for PCOS, 0 for Normal
-            "risk_score": float(risk),
-            "message": "High Risk based on Ultrasound" if is_infected else "Ultrasound appears normal"
+            "image_class": reading["class"],
+            "image_class_reason": reading["reason"],
+            "image_risk": None if probability is None else round(probability * 100, 2),
+            "message": reading["note"],
+            "heatmap_image": reading["heatmap_image"]
         }
         return jsonify(result)
 
@@ -434,7 +298,6 @@ def predict_combined():
             }), 503
 
         clinical_data = {}
-        image_provided = False
         image_ignored = False
         image_result = None
 
@@ -522,7 +385,7 @@ def predict_combined():
             # Handle image if present
             if 'file' in request.files:
                 file = request.files['file']
-                if file and file.filename != '' and not image_model:
+                if file and file.filename != '' and not ultrasound_reader:
                     image_ignored = True
                 elif file and file.filename != '':
                     try:
@@ -534,30 +397,7 @@ def predict_combined():
                     if img.format not in ("JPEG", "PNG"):
                         return jsonify({"error": f"Unsupported image format: {img.format}. Please upload a JPEG or PNG image."}), 400
 
-                    # Validate that the image is actually an ultrasound
-                    is_valid, validation_msg = validate_ultrasound_image(img)
-                    if not is_valid:
-                        return jsonify({
-                            "error": "invalid_image",
-                            "message": validation_msg,
-                            "suggestion": "Please upload an ovarian ultrasound scan image (grayscale medical imaging)."
-                        }), 400
-
-                    img_tensor = preprocess_pil(img)
-                    raw_pred = float(image_model(img_tensor, training=False)[0][0].numpy())
-                    prob_infected = infected_probability(raw_pred)
-                    risk = prob_infected * 100.0
-                    is_infected = prob_infected >= 0.5
-
-                    # Generate Grad-CAM heatmap overlay targeting P(infected)
-                    heatmap_b64 = generate_gradcam_base64(img, image_model)
-
-                    image_provided = True
-                    image_result = {
-                        "prediction": 1 if is_infected else 0,
-                        "risk_score": float(risk),
-                        "heatmap_image": heatmap_b64
-                    }
+                    image_result = read_ultrasound(img)
         else:
             return jsonify({"error": "Invalid request: expected JSON body or multipart form data."}), 400
 
@@ -570,26 +410,13 @@ def predict_combined():
 
         clamped_tabular_risk = max(2.0, min(98.0, float(tabular_risk)))
 
-        # 3. Dynamic Fusion based on image_provided
-        if image_provided and image_result is not None:
-            clamped_image_risk = max(2.0, min(98.0, float(image_result["risk_score"])))
-            final_score = (clamped_tabular_risk * 0.6) + (clamped_image_risk * 0.4)
-            reported_image_risk = round(float(image_result["risk_score"]), 2)
-            heatmap_img = image_result.get("heatmap_image")
-
-            image_confidence_note = ""
-            if 30 < image_result["risk_score"] < 70:
-                image_confidence_note = "Ultrasound analysis was inconclusive. Consider re-uploading a clearer image or consulting a specialist."
-        else:
-            final_score = clamped_tabular_risk
-            reported_image_risk = None
-            heatmap_img = None
-            if image_ignored:
-                image_confidence_note = "Ultrasound scoring is currently turned off. Your scan was not used, and this result is based on clinical data only."
-            elif ULTRASOUND_SCORING_ENABLED:
-                image_confidence_note = "No ultrasound provided, result is based on clinical data only"
-            else:
-                image_confidence_note = ""
+        # 3. The risk score uses clinical data only. The scan reading is reported beside it.
+        final_score = clamped_tabular_risk
+        image_read = image_result is not None and image_result["class"] != "other"
+        reported_image_risk = round(image_result["probability"] * 100, 2) if image_read else None
+        image_confidence_note = image_result["note"] if image_result else ""
+        if image_ignored:
+            image_confidence_note = "Ultrasound reading is currently turned off. Your scan was not used, and this result is based on clinical data only."
 
         # 4. Risk-level based diagnosis with severity
         if final_score > 70:
@@ -616,18 +443,19 @@ def predict_combined():
             "risk_score": round(final_score, 2),
             "tabular_risk": round(tabular_risk, 2),
             "image_risk": reported_image_risk,
-            "image_provided": image_provided,
+            "image_provided": image_result is not None,
+            "image_class": image_result["class"] if image_result else None,
+            "image_class_reason": image_result["reason"] if image_result else None,
             "limited_input": limited_input,
             "image_confidence_note": image_confidence_note,
-            "heatmap_image": heatmap_img,
+            "heatmap_image": image_result["heatmap_image"] if image_result else None,
             "message": f"Analysis complete. Risk Level: {severity}. {diagnosis}.",
             "details": {
-                "clinical_model_weight": "60%" if image_provided else "100%",
-                "imaging_model_weight": "40%" if image_provided else "0%",
+                "clinical_model_weight": "100%",
+                "imaging_model_weight": "0%",
                 "raw_tabular_risk": round(tabular_risk, 2),
                 "raw_image_risk": reported_image_risk,
                 "clamped_tabular_risk": round(clamped_tabular_risk, 2),
-                "clamped_image_risk": clamped_image_risk if image_provided else None,
                 "tabular_features_provided": provided_inputs_count,
             }
         })

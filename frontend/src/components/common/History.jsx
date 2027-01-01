@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../api';
+import { getScanResult } from '../../utils/scanUtils';
 
 const LEVEL_COLORS = { minimal: '#059669', low: '#059669', moderate: '#B45309', high: '#E11D48' };
 
@@ -57,7 +58,13 @@ const History = ({ currentUser, setActiveTab, onOpenLogin }) => {
               <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: 'rgba(107,42,95,0.10)', marginTop: 12 }}>
                 <div style={{ height: '100%', borderRadius: 999, width: `${entry.score}%`, background: color }} />
               </div>
-              {entry.image_score != null && (
+              {getScanResult(entry.image_class) && (
+                <p style={{ fontSize: '0.8rem', color: '#6B2A5F', margin: '12px 0 0' }}>
+                  Ultrasound scan: {getScanResult(entry.image_class).label}. Not part of this score.
+                </p>
+              )}
+              {/* Older results mixed the scan into the score */}
+              {entry.image_score != null && !entry.image_class && (
                 <p style={{ fontSize: '0.8rem', color: '#92400E', margin: '12px 0 0' }}>
                   This score included an ultrasound scan, so it is not comparable with clinical-only results.
                 </p>

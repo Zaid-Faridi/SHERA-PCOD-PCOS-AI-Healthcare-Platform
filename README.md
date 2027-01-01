@@ -1,7 +1,7 @@
 # SHEra: AI-Powered PCOS/PCOD Healthcare Platform 🌸
 
 <div align="center">
-  <p><strong>Early Detection • Multi-Modal AI Fusion • Automatic Image Validation • Smart Tracking • Supportive Community • Medical Guidance</strong></p>
+  <p><strong>Early Detection • Ultrasound Scan Reading • Smart Tracking • Supportive Community • Medical Guidance</strong></p>
 </div>
 
 SHEra is a comprehensive, next-generation healthcare platform designed to assist women in the early detection, tracking, and ongoing management of **Polycystic Ovary Syndrome (PCOS)** and **Polycystic Ovarian Disease (PCOD)**.
@@ -40,31 +40,30 @@ Built with a premium, modern, and calming UI, SHEra combines daily health tracki
 
 ## ✨ Core Features & Modules
 
-### 1. 🤖 Multi-Modal AI Diagnostic Hub
-SHEra estimates PCOS risk from clinical history and optional lab values.
-
-> **Ultrasound scoring is currently turned off.** The image dataset is not suitable for training (see [Known Limitations](#️-known-limitations--medical-disclaimer)), so results use clinical data only. The ultrasound, Grad-CAM, image guardrail and fusion features described below apply only when it is enabled.
+### 1. 🤖 AI Diagnostic Hub
+SHEra estimates PCOS risk from clinical history and optional lab values. An ultrasound scan can be added and is read separately.
 
 *   **Clinical Analysis (Tabular Random Forest):** Evaluates a 41-feature clinical matrix.
 *   **Symptom Mapping:** Tracks physical symptoms (acne, hair loss, hirsutism, weight gain) and cycle regularity.
 *   **Hormonal Metrics:** Evaluates hormonal balances (FSH, LH, AMH).
 *   **Vitals:** Incorporates blood pressure, glucose, and body metrics (BMI, Waist:Hip Ratio).
 *   **Lab Report Integration:** Users can optionally input exact clinical lab metrics. Unprovided or missing features are passed as `NaN` and dynamically imputed at inference time using the scikit-learn `Pipeline` and `SimpleImputer(strategy='median')` learned strictly from the training distribution, preventing data leakage and handling sparse inputs.
-*   **Ultrasound Analysis (CNN):** A deep Convolutional Neural Network visually inspects pelvic ultrasound scans for characteristic follicle textures and patterns.
-*   **Heuristic Multi-Modal Fusion Scoring:** Merges outputs (`Clinical Data 60%` + `Visual Scan 40%`) when an ultrasound scan is provided, or evaluates at 100% clinical weighting if omitted. *Note:* This 60/40 weighting is a domain-inspired heuristic; the clinical CSV and ultrasound images originate from completely independent patient cohorts, meaning fusion weights cannot be validated or learned end-to-end.
+*   **Ultrasound Reading:** Sorts a scan into one of three answers: `infected` (shown as "Polycystic pattern seen"), `uninfected` ("Polycystic pattern not seen") or `other` ("Scan could not be read").
+*   **Separate Results:** The scan reading never changes the risk score. The clinical records and the scans come from different people, so there is no evidence for how to combine them.
 *   **Severity-Tiered Risk Levels:** Classifies screening outputs into non-diagnostic risk categories (`Higher risk - consult a doctor`, `Moderate risk`, `Low risk - monitor`, `Minimal risk`).
 
 ### 2. 🔍 Explainable AI & Trust
 We believe AI in healthcare must be transparent.
-*   **Grad-CAM Heatmaps:** Generates a visual heatmap overlay on ultrasound uploads targeting the probability of PCOS findings.
-*   **Visual Localization:** Highlights which regions of the ultrasound (e.g., specific peripheral follicle clusters) triggered the AI's detection.
+*   **Scan Heatmaps:** Marks the areas of a scan that pushed the reading towards its answer. This is not a clinical finding.
 *   **Confidence Scoring:** Provides an exact confidence percentage and clinical severity level.
 
-### 3. 🛡️ Smart Ultrasound Image Guardrail
-A built-in rule-based safety mechanism to screen uploaded images.
-*   **Grayscale Dominance Check:** Evaluates color saturation (threshold ≤ 0.18) to reject colorful photos (like selfies, documents).
-*   **Background Ratio Check:** Evaluates pixel darkness (threshold ≥ 0.10) to confirm typical ultrasound dark acoustic backgrounds.
-*   **Guardrail Limitations:** Because this safety filter is rule-based, it can reject valid scans (e.g., contrast-enhanced or color Doppler scans) or accept non-ultrasound grayscale images (e.g., grayscale photos or sketches). Real-time API feedback is returned if an upload is rejected.
+### 3. 🛡️ Ultrasound Image Checks
+A scan is answered with `other` instead of a guess when:
+*   **It is not a scan:** the picture is too colourful, too bright or too small.
+*   **It is unfamiliar:** it does not look like the scans the model learned from, such as scans from a different machine.
+*   **It is too close to call:** the model's probability is between 35% and 65%.
+
+The clinical result is still shown in every case.
 
 ### 4. 📝 Premium Clinical Onboarding
 A beautiful, interactive profile builder that creates a complete health baseline.
@@ -107,9 +106,9 @@ graph TD
     A[Welcome / Landing] -->|Register/Login| B(Premium Onboarding)
     B -->|Collect Vitals & Symptoms| C{Main Dashboard}
     
-    C -->|Run Analysis| D[Multi-Modal AI Hub]
+    C -->|Run Analysis| D[AI Analysis]
     D -->|Upload Scan & Lab Data| E(AI Inference Engine)
-    E -->|Grad-CAM & Scoring| F[Interactive Results Page]
+    E -->|Risk Score & Scan Reading| F[Interactive Results Page]
     F -->|Export Report| G((Clinical PDF Report))
     
     C -->|Daily Tracking| H[Health Tracker]
@@ -148,7 +147,8 @@ SHEra utilizes a **Microservices-inspired Dual-Backend Architecture** to ensure 
 *   **Data Processing:** Pandas, NumPy, OpenCV (cv2)
 *   **Models & Artifacts:**
     *   **Tabular Pipeline:** `models/tabular_model.pkl` (`SimpleImputer` + balanced `RandomForestClassifier`), `models/tabular_features.pkl`, `models/tabular_metrics.json`
-    *   **Ultrasound Model:** `models/image_model.keras` (primary native Keras 3 format), `models/image_model.h5` (legacy fallback), `models/class_names.json`, `models/image_metrics.json`
+    *   **Ultrasound Reader:** `ultrasound.py`, `models/ultrasound_backbone.keras` (MobileNetV2), `models/ultrasound_head.npz`, `models/ultrasound_metrics.json`
+    *   **Not used by the app:** `models/image_model.*`, `models/class_names.json`, `models/image_metrics.json`, `train_custom_cnn.py`, `train_image.py` and `train_transfer_learning.py` belong to the earlier model, which was trained on unsuitable images (see limitation 2)
 
 ---
 
@@ -176,18 +176,21 @@ Model metrics are exported automatically during training to `models/tabular_metr
   6. `Fast food (Y/N)`: `3.81%`
   7. `Skin darkening (Y/N)`: `3.48%`
 
-### 2. Ultrasound Vision Model (Custom CNN)
-> **These figures are not valid.** Training and validation images are copies of the same few scans, so they do not show how the model performs on new patients.
+### 2. Ultrasound Reader
+- **Data:** 270 grayscale scans from one machine (116 polycystic, 144 dominant follicle, 10 plain normal) from [Borna et al. 2025](https://github.com/HananSaadat/ovarian_ultrasound_dataset), CC BY 4.0 ([paper](https://doi.org/10.3389/fphys.2025.1520898)). Dominant follicle and plain normal scans together form `uninfected`.
+- **Left out of training:** 31 normal images that are colour photos of another machine's screen. A model could recognise those by their format instead of the ovary.
+- **Method:** ImageNet-trained MobileNetV2 features with logistic regression. Tested with 5-fold cross-validation repeated 5 times, keeping near-identical images together.
 
-- **Architecture:** 4-stage convolutional neural network (`Conv2D` 32 -> 64 -> 64 -> 128 filters with ReLU, `BatchNormalization`, `MaxPooling2D`), followed by `GlobalAveragePooling2D` (for spatial awareness and Grad-CAM interpretability), `Dropout(0.4)`, `Dense(128)`, and single sigmoid unit output.
-- **Input Dimensions:** `128 x 128 x 3` with internal `Rescaling(1./255)`.
-- **Data Augmentation & Training:** Horizontal random flipping, random rotation (0.1), random zoom (0.1), brightness and contrast jitter (0.1), with `EarlyStopping(monitor='val_loss', patience=3, restore_best_weights=True)`.
-- **Validation Set Performance (20% Split):**
-  - **ROC-AUC Score:** `0.9820`
-  - **Precision:** `99.36%`
-  - **Recall:** `81.13%`
-  - **F1-Score:** `89.32%`
-  - **Confusion Matrix:** 1019 True Negatives, 7 False Positives, 251 False Negatives, 1079 True Positives.
+| Measure (scans the model had not seen) | Result |
+| :--- | :--- |
+| ROC-AUC | `0.936` (95% interval `0.908` to `0.969`) |
+| Scans that got an answer | `81%` |
+| Polycystic scans read correctly, when answered | `92%` |
+| Other scans read correctly, when answered | `91%` |
+| The 10 plain normal scans | `44%` correct, `46%` `other`, `10%` wrongly called polycystic |
+| Images from other sources answered `other` | 634 of 635 |
+
+These figures are slightly optimistic because the image preparation and network were chosen using the same scans.
 
 ---
 
@@ -196,10 +199,9 @@ Model metrics are exported automatically during training to `models/tabular_metr
 > [!IMPORTANT]
 > **Medical Disclaimer:** SHEra is an assistive AI screening and educational tool. It is **not clinically validated, FDA-cleared, or a certified medical device**. All outputs are preliminary **risk screening levels**, not medical diagnoses. Users should always consult a licensed healthcare professional or gynecologist for diagnostic evaluation and clinical decisions.
 
-0. **Unsuitable Ultrasound Dataset:** The 11,784 images contain 3,996 unique files. The 5,000 "noninfected" files are shifted, rotated and stretched copies of about four scans, and at least 1,488 "infected" files match those same scans. Ultrasound scoring stays off until a model is trained on correctly labelled ovarian scans from many patients, with training and test sets split by patient.
-1. **Independent Patient Cohorts:** The clinical tabular dataset (541 patients) and the ultrasound image dataset originate from completely separate studies and different individuals. Because matched patient-pair ground truth does not exist across both modalities, the multi-modal fusion cannot be validated or optimized end-to-end.
-2. **Heuristic Fusion Weighting:** The 60% clinical / 40% ultrasound split is an empirical domain heuristic designed to balance systemic clinical markers with imaging evidence.
-3. **Rule-Based Ultrasound Guardrail:** Image validation is based on empirical heuristics (saturation ≤ 0.18, dark background ratio ≥ 0.10). The guardrail may reject valid ultrasound scans (such as color Doppler scans, contrast-enhanced imaging, or heavily annotated reports) or inadvertently accept non-medical grayscale pictures (drawings, black-and-white photography).
+1. **One Ultrasound Machine:** The reader was trained and tested on scans from one machine at one source. Scans from other machines are usually answered with `other`. It has not been tested on new patients from another hospital.
+2. **Unsuitable Local Images:** `Dataset/` and `test-data/` are not used. Of 11,784 images, 3,996 are unique, and the 5,000 "noninfected" files are altered copies of about four scans, some of which also appear as "infected".
+3. **Few Plain Normal Scans:** Only 10 were usable, so "pattern not seen" is the weaker answer and does not rule out PCOS.
 4. **Sparse / Missing Clinical Inputs:** When fewer than 4 clinical inputs are provided, the tabular model defaults to median-imputed values from the training cohort. While safe and non-crashing, the platform flags these results with a "limited input, low reliability" notice.
 
 ---
@@ -217,9 +219,9 @@ Model metrics are exported automatically during training to `models/tabular_metr
 ### AI Engine API (`localhost:5000`)
 *   **Health Check:** `GET /api/health`
     *   Returns service status and whether `tabular_loaded` and `image_loaded` are active.
-*   **Dual Fusion Prediction:** `POST /api/predict/combined`
+*   **Assessment:** `POST /api/predict/combined`
     *   Accepts `multipart/form-data` with `file` (image) and `clinical_data` (JSON), or a pure JSON payload.
-    *   Returns risk level, severity, model confidence, tabular/image breakdowns, and Grad-CAM heatmap base64 overlay.
+    *   Returns the clinical risk score and severity, plus `image_class` (`infected`, `uninfected` or `other`), `image_class_reason`, `image_risk` and `heatmap_image` for a scan.
 *   **Standalone Image:** `POST /api/predict/image`
 *   **Standalone Tabular:** `POST /api/predict/tabular`
 
@@ -232,8 +234,7 @@ Model metrics are exported automatically during training to `models/tabular_metr
 | :--- | :--- | :--- |
 | `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5001` | Comma-separated CORS allowed origins |
 | `AI_SERVICE_KEY` | *(None / Unset)* | Optional shared secret header `X-Service-Key` for service-to-service authentication on `/api/predict/*` |
-| `EPOCHS` | `30` | Maximum training epochs for CNN image retraining |
-| `ULTRASOUND_SCORING_ENABLED` | `false` | Load the image model and include its score. Set `VITE_ULTRASOUND_ENABLED=true` in `frontend/.env` too, which shows the upload |
+| `ULTRASOUND_SCORING_ENABLED` | `true` | Read uploaded scans. To turn this off, set it to `false` and set `VITE_ULTRASOUND_ENABLED=false` in `frontend/.env`, which hides the upload |
 
 ### Node Backend (`backend/.env`)
 | Variable | Default | Purpose |
@@ -257,8 +258,9 @@ source venv/bin/activate  # or active Python environment
 # 1. Retrain Tabular Random Forest Pipeline with 5-fold CV & metrics export:
 python3 train_tabular.py
 
-# 2. Retrain Custom CNN Ultrasound Model with EarlyStopping & metrics export:
-python3 train_custom_cnn.py
+# 2. Retrain the ultrasound reader (about 3 minutes on an Apple M4).
+#    Download the dataset first: https://github.com/HananSaadat/ovarian_ultrasound_dataset
+python3 train_ultrasound.py /path/to/ovarian_ultrasound_dataset
 ```
 Trained artifacts and performance summaries are written directly to `pcos-pcod-ai-project/models/`.
 

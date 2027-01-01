@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { apiRequest } from '../../api';
 import { ULTRASOUND_ENABLED } from '../../config';
+import { getScanResult } from '../../utils/scanUtils';
 import { buildClinicalFeatures } from '../../utils/healthUtils';
 
 /* ─────────────────────────────────────────────────
@@ -234,6 +235,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
   const fileInputRef = useRef(null);
 
   /* ── ADVANCED LAB INPUTS STATE ── */
+  const [skipScan, setSkipScan] = useState(false);
   const [showLabInputs, setShowLabInputs] = useState(false);
   const [labInputs, setLabInputs]         = useState({
     follicleL: '',
@@ -250,17 +252,15 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
     setLabInputs(prev => ({ ...prev, [field]: value }));
   };
 
+  const scanResult = getScanResult(result?.image_class);
+
   /* ── ORIGINAL API CALL ── */
   const predictRiskCombined = async () => {
-    if (ULTRASOUND_ENABLED && !imageFile) {
-      alert("Please upload an ultrasound image first.");
-      return;
-    }
     setLoading(true);
     try {
       const payload = buildClinicalFeatures(userData, labInputs);
       const formData = new FormData();
-      if (ULTRASOUND_ENABLED) formData.append('file', imageFile);
+      if (imageFile) formData.append('file', imageFile);
       formData.append('clinical_data', JSON.stringify(payload));
 
       let data;
@@ -299,6 +299,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
         severity: data.severity,
         confidence: data.confidence,
         image_provided: data.image_provided,
+        image_class: data.image_class || null,
         limited_input: data.limited_input,
         image_confidence_note: data.image_confidence_note || "",
         heatmap_image: data.heatmap_image || null,
@@ -400,11 +401,11 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
             }}>
               <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#A855F7', animation: 'neon-pulse 1.5s infinite' }}/>
               <span style={{ fontWeight: 800, fontSize: '0.78rem', color: '#7C3AED', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                {ULTRASOUND_ENABLED ? 'Combined AI Analysis' : 'Clinical AI Analysis'}
+                {ULTRASOUND_ENABLED ? 'Clinical and Scan Analysis' : 'Clinical AI Analysis'}
               </span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              {(ULTRASOUND_ENABLED ? ['Imaging AI', 'Clinical AI', 'Fusion Engine'] : ['Symptoms', 'Lifestyle', 'Lab values']).map((b, i) => (
+              {(ULTRASOUND_ENABLED ? ['Clinical AI', 'Scan Reading', 'Lab values'] : ['Symptoms', 'Lifestyle', 'Lab values']).map((b, i) => (
                 <span key={i} style={{
                   padding: '4px 12px', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700,
                   background: 'rgba(255,255,255,0.85)',
@@ -471,7 +472,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
               {/* HIDDEN FILE INPUT — exactly preserved */}
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg"
                 className="hidden"
                 ref={fileInputRef}
                 onChange={handleImageChange}
@@ -482,7 +483,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
               {!result && !loading && (
                 <>
                   {/* Image preview or upload zone */}
-                  {imagePreview || !ULTRASOUND_ENABLED ? (
+                  {imagePreview || skipScan || !ULTRASOUND_ENABLED ? (
                     /* ── READY TO ANALYZE ── */
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
                       {imagePreview && <>
@@ -530,6 +531,15 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                         <Ic n="repeat" s={13} c="#E11D48"/> Change Image
                       </button>
                       </>}
+
+                      {skipScan && !imagePreview && (
+                        <button
+                          type="button"
+                          onClick={() => setSkipScan(false)}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700, color: '#6B2A5F', textDecoration: 'underline' }}>
+                          Add an ultrasound scan
+                        </button>
+                      )}
 
                       {/* ── OPTIONAL LAB REPORT ACCORDION ── */}
                       <div style={{
@@ -731,11 +741,11 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                       <ScanIllustration />
 
                       <h3 style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1A0A2E', marginTop: 20, marginBottom: 8 }}>
-                        Upload Ultrasound Scan & Sync Clinical Data
+                        Add an Ultrasound Scan (Optional)
                       </h3>
                       <p style={{ color: '#6B2A5F', fontSize: '0.875rem', lineHeight: 1.7, maxWidth: 380, margin: '0 auto 28px' }}>
-                        Your clinical profile (symptoms, measurements) and ovarian ultrasound image
-                        are combined into one risk score.
+                        Your risk score comes from your clinical profile (symptoms, measurements). The scan
+                        is read separately and does not change the score.
                       </p>
 
                       {/* Format chips */}
@@ -766,11 +776,20 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                       <p style={{ fontSize: '0.72rem', color: '#9B6B8A', marginTop: 12 }}>
                         or drag & drop your file here
                       </p>
+                      <button
+                        type="button"
+                        onClick={e => { e.stopPropagation(); setImageFile(null); setSkipScan(true); }}
+                        style={{
+                          marginTop: 14, background: 'none', border: 'none', cursor: 'pointer',
+                          fontSize: '0.85rem', fontWeight: 700, color: '#6B2A5F', textDecoration: 'underline',
+                        }}>
+                        Continue without a scan
+                      </button>
                     </div>
                   )}
 
                   {/* Profile warning when no image yet */}
-                  {ULTRASOUND_ENABLED && !imagePreview && !hasProfile && (
+                  {ULTRASOUND_ENABLED && !imagePreview && !skipScan && !hasProfile && (
                     <div style={{
                       marginTop: 16, padding: '16px 18px', borderRadius: 16,
                       background: 'linear-gradient(135deg,rgba(245,158,11,0.07),rgba(217,119,6,0.04))',
@@ -833,13 +852,13 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                       Analyzing your information...
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#9B6B8A' }}>
-                      {ULTRASOUND_ENABLED ? 'Checking your clinical profile and ultrasound image' : 'Checking your clinical profile'}
+                      {imageFile ? 'Checking your clinical profile and ultrasound image' : 'Checking your clinical profile'}
                     </div>
                   </div>
 
                   {/* Progress steps */}
                   <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
-                    {(ULTRASOUND_ENABLED ? ['Parsing Image', 'Clinical Model', 'Fusion Analysis'] : ['Reading Profile', 'Clinical Model']).map((step, i) => (
+                    {(imageFile ? ['Reading Scan', 'Clinical Model'] : ['Reading Profile', 'Clinical Model']).map((step, i) => (
                       <div key={i} style={{
                         display: 'flex', alignItems: 'center', gap: 7,
                         fontSize: '0.78rem', fontWeight: 600,
@@ -878,15 +897,15 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                     <RiskGauge score={result.score} level={result.level} />
 
                     {/* Model breakdown */}
-                    {result.tabular_score !== undefined && result.image_score !== null && (
+                    {scanResult && (
                       <div style={{
                         display: 'flex', gap: 0, marginTop: 24,
                         borderTop: '1px solid rgba(236,72,153,0.10)', paddingTop: 20,
                         justifyContent: 'center',
                       }}>
                         {[
-                          { label: 'Clinical Model', val: result.tabular_score, col: '#0EA5E9', bg: 'rgba(14,165,233,0.10)' },
-                          { label: 'Imaging Model',  val: result.image_score,   col: '#E11D48', bg: 'rgba(225,29,72,0.10)' },
+                          { label: 'Clinical Model', val: `${result.tabular_score}%`, col: '#0EA5E9' },
+                          { label: 'Ultrasound Scan', val: scanResult.label, col: scanResult.color, small: true },
                         ].map((m, i) => (
                           <div key={i} style={{
                             flex: 1, textAlign: 'center',
@@ -894,7 +913,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                             borderRight: i === 0 ? '1px solid rgba(236,72,153,0.12)' : 'none',
                           }}>
                             <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#9B6B8A', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{m.label}</div>
-                            <div style={{ fontWeight: 900, fontSize: '1.6rem', color: m.col }}>{m.val != null ? `${m.val}%` : 'N/A'}</div>
+                            <div style={{ fontWeight: 900, fontSize: m.small ? '1rem' : '1.6rem', color: m.col }}>{m.val}</div>
                           </div>
                         ))}
                       </div>
@@ -953,7 +972,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                   {/* Run another — ORIGINAL reset logic */}
                   <div style={{ textAlign: 'center' }}>
                     <button
-                      onClick={() => { setResult(null); setImageFile(null); setImagePreview(null); }}
+                      onClick={() => { setResult(null); setImageFile(null); setImagePreview(null); setSkipScan(false); }}
                       className="aura-button-outline"
                       style={{ padding: '11px 32px', borderRadius: 12 }}>
                       <Ic n="repeat" s={15} c="#E11D48"/> Run Another Analysis

@@ -103,6 +103,7 @@ const HealthDataSchema = new mongoose.Schema({
     severity: String,
     tabular_score: Number,
     image_score: Number,
+    image_class: { type: String, enum: ['infected', 'uninfected', 'other'] },
     date: {
       type: Date,
       default: Date.now
