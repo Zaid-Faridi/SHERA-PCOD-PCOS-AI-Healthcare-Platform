@@ -1,4 +1,5 @@
 const { body, validationResult } = require('express-validator');
+const { CATEGORIES, REPORT_REASONS } = require('../models/Community');
 
 /**
  * Middleware that checks validation results and returns HTTP 400 with field-level errors.
@@ -216,6 +217,41 @@ const validateRiskAssessment = [
   handleValidationErrors
 ];
 
+const validateText = (field, label, max) => body(field)
+  .isString().withMessage(`${label} must be text`).bail()
+  .trim()
+  .notEmpty().withMessage(`${label} is required`)
+  .isLength({ max }).withMessage(`${label} must be at most ${max} characters`);
+
+const validateAnonymous = body('isAnonymous')
+  .optional()
+  .isBoolean({ strict: true }).withMessage('isAnonymous must be true or false');
+
+const validatePost = [
+  validateText('title', 'Title', 100),
+  validateText('content', 'Post', 5000),
+  body('category').isIn(CATEGORIES).withMessage('Please choose a category'),
+  body('tags')
+    .optional()
+    .isArray({ max: 5 }).withMessage('tags must be a list of at most 5')
+    .custom(tags => tags.every(tag => typeof tag === 'string' && tag.length <= 30))
+    .withMessage('Each tag must be at most 30 characters'),
+  validateAnonymous,
+  handleValidationErrors
+];
+
+const validateComment = [
+  validateText('content', 'Comment', 1000),
+  validateAnonymous,
+  handleValidationErrors
+];
+
+const validateReport = [
+  body('reason').isIn(REPORT_REASONS).withMessage('Please choose a reason'),
+  body('commentId').optional({ nullable: true }).isMongoId().withMessage('commentId is not valid'),
+  handleValidationErrors
+];
+
 module.exports = {
   handleValidationErrors,
   validateRegister,
@@ -226,5 +262,8 @@ module.exports = {
   validateSymptoms,
   validateLifestyle,
   validateHealthProfile,
-  validateRiskAssessment
+  validateRiskAssessment,
+  validatePost,
+  validateComment,
+  validateReport
 };

@@ -218,8 +218,8 @@ router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
     await HealthData.deleteMany({ user: user._id });
     await CommunityPost.deleteMany({ user: user._id });
     await CommunityPost.updateMany(
-      { $or: [{ 'comments.user': user._id }, { likes: user._id }] },
-      { $pull: { comments: { user: user._id }, likes: user._id } },
+      { $or: [{ 'comments.user': user._id }, { likes: user._id }, { 'reports.user': user._id }] },
+      { $pull: { comments: { user: user._id }, likes: user._id, reports: { user: user._id } } },
       { timestamps: false }
     );
 
