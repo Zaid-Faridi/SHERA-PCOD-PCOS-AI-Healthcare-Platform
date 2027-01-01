@@ -65,6 +65,7 @@ def health():
         "service": "PCOS AI Inference Engine",
         "tabular_model_loaded": tabular_loaded,
         "image_model_loaded": image_loaded,
+        "ultrasound_scoring_enabled": ULTRASOUND_SCORING_ENABLED,
         "models": {
             "tabular_loaded": tabular_loaded,
             "image_loaded": image_loaded
@@ -100,14 +101,20 @@ if os.path.exists(tabular_model_path) and os.path.exists(tabular_features_path):
     except Exception as e:
         app.logger.exception(f"Failed to load tabular model: {e}")
 
-if os.path.exists(image_model_keras_path):
+# Ultrasound scoring is off by default. The current image model was trained on a
+# dataset whose "noninfected" class is augmented copies of about four scans, some
+# of which also appear under "infected", so its score is not meaningful.
+# Only enable it with a model trained and tested on separate patients.
+ULTRASOUND_SCORING_ENABLED = os.environ.get("ULTRASOUND_SCORING_ENABLED", "false").strip().lower() == "true"
+
+if ULTRASOUND_SCORING_ENABLED and os.path.exists(image_model_keras_path):
     try:
         image_model = tf.keras.models.load_model(image_model_keras_path)
         app.logger.info(f"Image model loaded from {image_model_keras_path}.")
     except Exception as e:
         app.logger.warning(f"Failed to load {image_model_keras_path}: {e}")
 
-if image_model is None and os.path.exists(image_model_h5_path):
+if ULTRASOUND_SCORING_ENABLED and image_model is None and os.path.exists(image_model_h5_path):
     try:
         image_model = tf.keras.models.load_model(image_model_h5_path)
         app.logger.info(f"Image model loaded from fallback {image_model_h5_path}.")
@@ -428,6 +435,7 @@ def predict_combined():
 
         clinical_data = {}
         image_provided = False
+        image_ignored = False
         image_result = None
 
         # 1. Extract data based on Content-Type
@@ -514,7 +522,9 @@ def predict_combined():
             # Handle image if present
             if 'file' in request.files:
                 file = request.files['file']
-                if file and file.filename != '':
+                if file and file.filename != '' and not image_model:
+                    image_ignored = True
+                elif file and file.filename != '':
                     try:
                         img = Image.open(file.stream)
                         img.load()
@@ -533,22 +543,21 @@ def predict_combined():
                             "suggestion": "Please upload an ovarian ultrasound scan image (grayscale medical imaging)."
                         }), 400
 
-                    if image_model:
-                        img_tensor = preprocess_pil(img)
-                        raw_pred = float(image_model(img_tensor, training=False)[0][0].numpy())
-                        prob_infected = infected_probability(raw_pred)
-                        risk = prob_infected * 100.0
-                        is_infected = prob_infected >= 0.5
+                    img_tensor = preprocess_pil(img)
+                    raw_pred = float(image_model(img_tensor, training=False)[0][0].numpy())
+                    prob_infected = infected_probability(raw_pred)
+                    risk = prob_infected * 100.0
+                    is_infected = prob_infected >= 0.5
 
-                        # Generate Grad-CAM heatmap overlay targeting P(infected)
-                        heatmap_b64 = generate_gradcam_base64(img, image_model)
+                    # Generate Grad-CAM heatmap overlay targeting P(infected)
+                    heatmap_b64 = generate_gradcam_base64(img, image_model)
 
-                        image_provided = True
-                        image_result = {
-                            "prediction": 1 if is_infected else 0,
-                            "risk_score": float(risk),
-                            "heatmap_image": heatmap_b64
-                        }
+                    image_provided = True
+                    image_result = {
+                        "prediction": 1 if is_infected else 0,
+                        "risk_score": float(risk),
+                        "heatmap_image": heatmap_b64
+                    }
         else:
             return jsonify({"error": "Invalid request: expected JSON body or multipart form data."}), 400
 
@@ -575,7 +584,12 @@ def predict_combined():
             final_score = clamped_tabular_risk
             reported_image_risk = None
             heatmap_img = None
-            image_confidence_note = "No ultrasound provided, result is based on clinical data only"
+            if image_ignored:
+                image_confidence_note = "Ultrasound scoring is currently turned off. Your scan was not used, and this result is based on clinical data only."
+            elif ULTRASOUND_SCORING_ENABLED:
+                image_confidence_note = "No ultrasound provided, result is based on clinical data only"
+            else:
+                image_confidence_note = ""
 
         # 4. Risk-level based diagnosis with severity
         if final_score > 70:

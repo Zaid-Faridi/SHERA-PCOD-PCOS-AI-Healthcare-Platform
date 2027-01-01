@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { apiRequest } from '../../api';
+import { ULTRASOUND_ENABLED } from '../../config';
 import { buildClinicalFeatures } from '../../utils/healthUtils';
 
 /* ─────────────────────────────────────────────────
@@ -396,7 +397,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                 border: '1px solid rgba(255,255,255,0.25)',
                 fontSize: '0.7rem', fontWeight: 700, color: 'white', letterSpacing: '0.05em',
               }}>
-                <Ic n="lock" s={11} c="white"/> End-to-End Encrypted
+                <Ic n="lock" s={11} c="white"/> Private to your account
               </div>
 
               <h1 style={{
@@ -409,7 +410,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                 color: 'rgba(255,255,255,0.82)', fontSize: '0.9rem',
                 lineHeight: 1.65, maxWidth: 380,
               }}>
-                Help us understand your health better. Your information is encrypted
+                Help us understand your health better. Your information is private
                 and used only for personalized AI-powered insights.
               </p>
             </div>
@@ -726,7 +727,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                           AI is analyzing your profile...
                         </div>
                         <div style={{ fontSize: '0.9rem', color: '#9B6B8A' }}>
-                          Evaluating clinical symptoms {imageFile && "and ultrasound image "}with dual models.
+                          Evaluating your clinical profile{imageFile && " and ultrasound image"}.
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'center', marginTop: 10 }}>
@@ -775,12 +776,12 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                           }}/>
                         </div>
                         <p style={{ fontSize: '0.8rem', color: '#6B2A5F' }}>
-                          {readinessPct === 100 ? '✨ Your profile is complete and ready for AI analysis!' : 'Complete more fields for better AI accuracy.'}
+                          {readinessPct === 100 ? '✨ Your profile is complete and ready for AI analysis!' : 'Complete more fields for a more reliable result.'}
                         </p>
                       </div>
 
                       {/* OPTIONAL ULTRASOUND UPLOAD */}
-                      <div style={{
+                      {ULTRASOUND_ENABLED && <div style={{
                         padding: '20px', borderRadius: 16,
                         background: 'rgba(255,255,255,0.7)',
                         border: '1px dashed rgba(236,72,153,0.3)',
@@ -796,7 +797,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                           </div>
                           <div>
                             <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Optional: Ultrasound Image</div>
-                            <div style={{ fontSize: '0.75rem', color: '#9B6B8A' }}>Increase accuracy with dual-model analysis</div>
+                            <div style={{ fontSize: '0.75rem', color: '#9B6B8A' }}>Include a scan in your assessment</div>
                           </div>
                         </div>
 
@@ -814,7 +815,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
                             Select Image
                           </button>
                         )}
-                      </div>
+                      </div>}
 
                       {/* Summary grid */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 12, marginBottom: 24 }}>
@@ -939,7 +940,7 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.875rem', color: '#1A0A2E', marginBottom: 6 }}>Why do we ask for this information?</div>
                 <p style={{ fontSize: '0.8rem', color: '#6B2A5F', lineHeight: 1.7, margin: 0 }}>
-                  Your health profile allows our dual AI models to generate more accurate PCOS/PCOD predictions
+                  Your health profile allows our AI model to estimate your PCOS/PCOD risk
                   and personalized recommendations tailored specifically to your clinical picture.
                 </p>
               </div>
@@ -950,11 +951,11 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 10 }}>
                 <Ic n="lock" s={14} c="#9B6B8A"/>
                 <span style={{ fontSize: '0.78rem', color: '#9B6B8A', fontWeight: 600 }}>
-                  Your health information is encrypted and securely stored
+                  Your answers are used to estimate your PCOS/PCOD risk
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                {['HIPAA Compliant', 'Privacy First', 'AES-256 Encrypted'].map((t, i) => (
+                {['Screening only', 'Not a diagnosis'].map((t, i) => (
                   <span key={i} style={{
                     padding: '4px 12px', borderRadius: 999, fontSize: '0.68rem', fontWeight: 700,
                     background: 'rgba(236,72,153,0.06)',
@@ -1043,8 +1044,8 @@ const Onboarding = ({ setActiveTab, setUserData, imageFile, setImageFile, setRis
             </div>
 
             {[
-              'End-to-End Encryption',
-              'HIPAA Compliant',
+              'Passwords are never stored in plain text',
+              'Saved only when you are logged in',
               'No data shared with third parties',
               'You control your information',
               'Right to deletion on request',

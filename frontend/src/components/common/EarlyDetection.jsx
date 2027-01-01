@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { apiRequest } from '../../api';
+import { ULTRASOUND_ENABLED } from '../../config';
 import { buildClinicalFeatures } from '../../utils/healthUtils';
 
 /* ─────────────────────────────────────────────────
@@ -251,7 +252,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
 
   /* ── ORIGINAL API CALL ── */
   const predictRiskCombined = async () => {
-    if (!imageFile) {
+    if (ULTRASOUND_ENABLED && !imageFile) {
       alert("Please upload an ultrasound image first.");
       return;
     }
@@ -259,7 +260,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
     try {
       const payload = buildClinicalFeatures(userData, labInputs);
       const formData = new FormData();
-      formData.append('file', imageFile);
+      if (ULTRASOUND_ENABLED) formData.append('file', imageFile);
       formData.append('clinical_data', JSON.stringify(payload));
 
       let data;
@@ -384,8 +385,8 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
               AI-Powered <span className="brand-gradient-text">Early Detection</span>
             </h1>
             <p style={{ color: '#6B2A5F', fontSize: '1rem', maxWidth: 500, lineHeight: 1.7 }}>
-              Upload an ultrasound image and combine it with your clinical profile for
-              AI-powered PCOS risk prediction with dual-model accuracy.
+              Use your clinical profile{ULTRASOUND_ENABLED ? ', an ultrasound image' : ''} and any lab results you have
+              to estimate your PCOS risk. This is a screening tool, not a diagnosis.
             </p>
           </div>
 
@@ -399,11 +400,11 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
             }}>
               <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#A855F7', animation: 'neon-pulse 1.5s infinite' }}/>
               <span style={{ fontWeight: 800, fontSize: '0.78rem', color: '#7C3AED', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                Combined AI Analysis
+                {ULTRASOUND_ENABLED ? 'Combined AI Analysis' : 'Clinical AI Analysis'}
               </span>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              {['Imaging AI', 'Clinical AI', 'Fusion Engine'].map((b, i) => (
+              {(ULTRASOUND_ENABLED ? ['Imaging AI', 'Clinical AI', 'Fusion Engine'] : ['Symptoms', 'Lifestyle', 'Lab values']).map((b, i) => (
                 <span key={i} style={{
                   padding: '4px 12px', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700,
                   background: 'rgba(255,255,255,0.85)',
@@ -452,12 +453,12 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 boxShadow: '0 6px 18px rgba(225,29,72,0.28)',
               }}>
-                <Ic n="image" s={20} c="white"/>
+                <Ic n={ULTRASOUND_ENABLED ? 'image' : 'activity'} s={20} c="white"/>
               </div>
               <div>
-                <div style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E' }}>Ultrasound Upload</div>
+                <div style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E' }}>{ULTRASOUND_ENABLED ? 'Ultrasound Upload' : 'Clinical Analysis'}</div>
                 <div style={{ fontSize: '0.75rem', color: '#9B6B8A', marginTop: 2 }}>
-                  PNG · JPG · JPEG · DICOM · Max 10 MB
+                  {ULTRASOUND_ENABLED ? 'PNG · JPG · JPEG · Max 10 MB' : 'Based on your profile and optional lab values'}
                 </div>
               </div>
               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -481,9 +482,10 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
               {!result && !loading && (
                 <>
                   {/* Image preview or upload zone */}
-                  {imagePreview ? (
-                    /* ── IMAGE SELECTED ── */
+                  {imagePreview || !ULTRASOUND_ENABLED ? (
+                    /* ── READY TO ANALYZE ── */
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
+                      {imagePreview && <>
                       {/* Preview */}
                       <div style={{
                         position: 'relative', borderRadius: 20, overflow: 'hidden',
@@ -527,6 +529,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                         onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
                         <Ic n="repeat" s={13} c="#E11D48"/> Change Image
                       </button>
+                      </>}
 
                       {/* ── OPTIONAL LAB REPORT ACCORDION ── */}
                       <div style={{
@@ -677,7 +680,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                           onClick={predictRiskCombined}
                           className="aura-button"
                           style={{ padding: '14px 40px', fontSize: '1rem', borderRadius: 14, width: '100%', maxWidth: 340 }}>
-                          <Ic n="sparkle" s={18} c="white"/> Run Combined Analysis
+                          <Ic n="sparkle" s={18} c="white"/> Run Analysis
                         </button>
                       ) : (
                         <div style={{
@@ -693,7 +696,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                             <div>
                               <div style={{ fontWeight: 800, fontSize: '0.875rem', color: '#92400E', marginBottom: 4 }}>Clinical profile incomplete</div>
                               <p style={{ fontSize: '0.78rem', color: '#B45309', lineHeight: 1.6, margin: 0 }}>
-                                Complete your profile to enable the combined AI analysis with clinical data.
+                                Complete your profile to run the AI analysis.
                               </p>
                             </div>
                           </div>
@@ -731,13 +734,13 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                         Upload Ultrasound Scan & Sync Clinical Data
                       </h3>
                       <p style={{ color: '#6B2A5F', fontSize: '0.875rem', lineHeight: 1.7, maxWidth: 380, margin: '0 auto 28px' }}>
-                        Our dual-model AI analyzes both your clinical profile (symptoms, vitals) and your
-                        ovarian ultrasound image to provide a highly accurate combined prediction score.
+                        Your clinical profile (symptoms, measurements) and ovarian ultrasound image
+                        are combined into one risk score.
                       </p>
 
                       {/* Format chips */}
                       <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 24 }}>
-                        {['PNG', 'JPG', 'JPEG', 'DICOM'].map(f => (
+                        {['PNG', 'JPG', 'JPEG'].map(f => (
                           <span key={f} style={{
                             padding: '4px 12px', borderRadius: 999, fontSize: '0.7rem', fontWeight: 700,
                             background: 'rgba(236,72,153,0.08)',
@@ -767,7 +770,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                   )}
 
                   {/* Profile warning when no image yet */}
-                  {!imagePreview && !hasProfile && (
+                  {ULTRASOUND_ENABLED && !imagePreview && !hasProfile && (
                     <div style={{
                       marginTop: 16, padding: '16px 18px', borderRadius: 16,
                       background: 'linear-gradient(135deg,rgba(245,158,11,0.07),rgba(217,119,6,0.04))',
@@ -827,16 +830,16 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
 
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontWeight: 800, fontSize: '1rem', color: '#1A0A2E', marginBottom: 6 }}>
-                      Processing dual-modality data via Neural Network...
+                      Analyzing your information...
                     </div>
                     <div style={{ fontSize: '0.82rem', color: '#9B6B8A' }}>
-                      Analyzing clinical profile + ultrasound imaging simultaneously
+                      {ULTRASOUND_ENABLED ? 'Checking your clinical profile and ultrasound image' : 'Checking your clinical profile'}
                     </div>
                   </div>
 
                   {/* Progress steps */}
                   <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
-                    {['Parsing Image', 'Clinical Model', 'Fusion Analysis'].map((step, i) => (
+                    {(ULTRASOUND_ENABLED ? ['Parsing Image', 'Clinical Model', 'Fusion Analysis'] : ['Reading Profile', 'Clinical Model']).map((step, i) => (
                       <div key={i} style={{
                         display: 'flex', alignItems: 'center', gap: 7,
                         fontSize: '0.78rem', fontWeight: 600,
@@ -869,13 +872,13 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                     borderRadius: 22, border: `1px solid ${riskColors[result.level] || '#6B7280'}20`,
                   }}>
                     <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#9B6B8A', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 20 }}>
-                      Combined AI Risk Assessment
+                      AI Risk Assessment
                     </div>
 
                     <RiskGauge score={result.score} level={result.level} />
 
                     {/* Model breakdown */}
-                    {result.tabular_score !== undefined && (
+                    {result.tabular_score !== undefined && result.image_score !== null && (
                       <div style={{
                         display: 'flex', gap: 0, marginTop: 24,
                         borderTop: '1px solid rgba(236,72,153,0.10)', paddingTop: 20,
@@ -1022,10 +1025,10 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
 
             {/* AI Feature cards */}
             {[
-              { icon: 'dna',     title: 'Dual AI Models', sub: 'Higher Accuracy', grad: 'linear-gradient(135deg,#E11D48,#EC4899)', glow: '#E11D48' },
-              { icon: 'lock',    title: 'Secure & Private', sub: 'HIPAA Compliant', grad: 'linear-gradient(135deg,#7C3AED,#A855F7)', glow: '#7C3AED' },
-              { icon: 'zap',     title: 'Fast Analysis', sub: 'Results in Minutes', grad: 'linear-gradient(135deg,#D97706,#FBBF24)', glow: '#D97706' },
-              { icon: 'award',   title: 'Evidence Based', sub: 'Clinically Validated', grad: 'linear-gradient(135deg,#059669,#34D399)', glow: '#059669' },
+              { icon: 'dna',     title: 'AI Risk Screening', sub: 'Not a diagnosis', grad: 'linear-gradient(135deg,#E11D48,#EC4899)', glow: '#E11D48' },
+              { icon: 'lock',    title: 'Private Account', sub: 'Delete your data anytime', grad: 'linear-gradient(135deg,#7C3AED,#A855F7)', glow: '#7C3AED' },
+              { icon: 'zap',     title: 'Fast Analysis', sub: 'Results in moments', grad: 'linear-gradient(135deg,#D97706,#FBBF24)', glow: '#D97706' },
+              { icon: 'award',   title: 'Trained on Patient Data', sub: 'Not clinically validated', grad: 'linear-gradient(135deg,#059669,#34D399)', glow: '#059669' },
             ].map((f, i) => (
               <div key={i}
                 style={{
@@ -1054,7 +1057,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
               </div>
             ))}
 
-            {/* Why combined analysis */}
+            {/* How it works */}
             <div style={{
               borderRadius: 22, overflow: 'hidden',
               background: 'linear-gradient(145deg,rgba(124,58,237,0.06),rgba(236,72,153,0.04))',
@@ -1066,15 +1069,15 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                   <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,#7C3AED,#EC4899)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Ic n="info" s={15} c="white"/>
                   </div>
-                  <span style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1A0A2E' }}>Why Combined Analysis?</span>
+                  <span style={{ fontWeight: 800, fontSize: '0.9rem', color: '#1A0A2E' }}>How Does It Work?</span>
                 </div>
                 <p style={{ fontSize: '0.82rem', color: '#6B2A5F', lineHeight: 1.7, marginBottom: 14 }}>
-                  Our dual-model approach achieves significantly higher accuracy by fusing
-                  clinical data (symptoms, vitals) with ultrasound imaging — mimicking how
-                  leading specialists diagnose PCOS.
+                  A model trained on clinical records compares your symptoms, measurements and
+                  any lab values you add with known PCOS cases. Share the result with a
+                  doctor, who can confirm or rule out PCOS.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {['Early detection improves outcomes', 'Higher accuracy than single models', 'Personalized recommendations'].map((b, i) => (
+                  {['Early detection improves outcomes', 'Lab values make the result more reliable', 'Personalized recommendations'].map((b, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 18, height: 18, borderRadius: 6, background: 'rgba(124,58,237,0.10)', border: '1px solid rgba(124,58,237,0.20)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         <Ic n="check" s={10} c="#7C3AED"/>
@@ -1105,10 +1108,10 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
         }}>
           {[
             { icon: 'lock',    label: 'Privacy Protected',        col: '#7C3AED' },
-            { icon: 'award',   label: 'Clinically Validated',      col: '#059669' },
-            { icon: 'shield',  label: 'Trusted by Specialists',    col: '#0EA5E9' },
+            { icon: 'award',   label: 'Screening Only',      col: '#059669' },
+            { icon: 'shield',  label: 'Not a Diagnosis',    col: '#0EA5E9' },
             { icon: 'sparkle', label: 'AI Powered',                col: '#E11D48' },
-            { icon: 'zap',     label: 'HIPAA Compliant',           col: '#D97706' },
+            { icon: 'zap',     label: 'Fast Results',           col: '#D97706' },
           ].map((t, i) => (
             <div key={i} style={{
               display: 'flex', alignItems: 'center', gap: 8,

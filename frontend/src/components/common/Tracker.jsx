@@ -774,7 +774,7 @@ const Tracker = ({ cycleData, setCycleData, symptoms, setSymptoms, symptomOption
               animation: 'fadeInUp 0.5s 0.3s ease both',
             }}>
               {[
-                { icon: 'lock',    text: 'Your health data is encrypted',                  col: '#7C3AED' },
+                { icon: 'lock',    text: 'Your cycle data stays in this browser',                  col: '#7C3AED' },
                 { icon: 'brain',   text: 'AI improves with more cycle history',             col: '#E11D48' },
                 { icon: 'trend',   text: 'Predictions become more accurate over time',       col: '#059669' },
               ].map((b, i) => (
