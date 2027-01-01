@@ -3,6 +3,7 @@ const router = express.Router();
 const User = require('../models/User');
 const HealthData = require('../models/HealthData');
 const CommunityPost = require('../models/Community');
+const ContactMessage = require('../models/ContactMessage');
 const Doctor = require('../models/Doctor');
 const { verifyToken, generateToken } = require('../middleware/auth');
 const {
@@ -197,6 +198,18 @@ router.put('/profile', verifyToken, validateProfileUpdate, async (req, res) => {
   }
 });
 
+// @route   GET /api/users/count
+// @desc    Number of accounts, shown on the home page
+// @access  Public
+router.get('/count', async (req, res) => {
+  try {
+    res.json({ count: await User.countDocuments() });
+  } catch (error) {
+    console.error('Count users error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // @route   DELETE /api/users/me
 // @desc    Permanently delete own account, health data, community activity and doctor reviews
 // @access  Private
@@ -216,6 +229,7 @@ router.delete('/me', verifyToken, validateDeleteMe, async (req, res) => {
     // Delete the user's data first and the account last, so a failure part way
     // through can be retried
     await HealthData.deleteMany({ user: user._id });
+    await ContactMessage.deleteMany({ user: user._id });
     await CommunityPost.deleteMany({ user: user._id });
     await CommunityPost.updateMany(
       { $or: [{ 'comments.user': user._id }, { likes: user._id }, { 'reports.user': user._id }] },

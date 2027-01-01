@@ -155,6 +155,8 @@ const Header = ({ setActiveTab, onOpenLogin, onOpenSignup, currentUser, onLogout
           {/* Mobile menu toggle */}
           <button
             className="md:hidden"
+            aria-label="Menu"
+            aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(o => !o)}
             style={{
               background: 'rgba(225,29,72,0.07)', border: '1px solid rgba(225,29,72,0.14)',
@@ -178,10 +180,16 @@ const Header = ({ setActiveTab, onOpenLogin, onOpenSignup, currentUser, onLogout
             animation: 'fadeInUp 0.25s ease',
           }}
         >
-          {navItems.map(item => (
+          {[
+            ...navItems.map(item => ({ ...item, action: () => setActiveTab(item.key) })),
+            { key: 'profile', label: 'My Profile', action: () => setActiveTab('onboarding') },
+            currentUser
+              ? { key: 'logout', label: 'Log out', action: onLogout }
+              : { key: 'login', label: 'Log in', action: onOpenLogin },
+          ].map(item => (
             <button
               key={item.key}
-              onClick={() => { setActiveTab(item.key); setMobileOpen(false); }}
+              onClick={() => { item.action(); setMobileOpen(false); }}
               style={{
                 display: 'block', width: '100%', textAlign: 'left',
                 padding: '12px 16px', borderRadius: 10, marginBottom: 4,

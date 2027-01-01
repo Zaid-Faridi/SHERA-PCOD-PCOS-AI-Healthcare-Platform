@@ -81,7 +81,7 @@ Take your data to your doctor.
 
 ### 6. 📊 Interactive Health Tracker
 A daily digital diary tailored for reproductive health.
-*   **Cycle Tracking:** Log menstrual cycle dates with intelligent future predictions.
+*   **Cycle Tracking:** Log menstrual cycle dates and see estimated dates based on your average cycle length.
 *   **Mood Logging:** Tag daily moods using a responsive emoji selector.
 *   **Symptom Flare-ups:** Record daily symptoms to track patterns over time.
 *   **Diagnostic History:** Securely saves all past AI evaluations to track your risk trajectory.
@@ -94,9 +94,9 @@ A built-in supportive forum.
 *   **Reporting:** Members can report posts and comments. Users with `role: "admin"` see a review list on the Community page and can delete content or dismiss reports.
 *   **Upvotes & Comments:** Foster an encouraging digital environment.
 
-### 8. 🩺 Find a Specialist Directory
-*   **Geospatial Search:** Suggests nearby gynecologists and endocrinologists.
-*   **Distance Calculation:** Uses the Haversine formula based on the user's location.
+### 8. 🩺 Finding a Doctor
+*   **Visit Guide:** Explains which specialist to see, what to bring and what to ask, with Google Maps search links.
+*   **No Listings Yet:** The `/api/doctors` endpoints support a directory with distance search, but the app does not use them because there are no real doctors to list.
 
 ---
 
@@ -118,8 +118,8 @@ graph TD
     C -->|Connect| J[Social Community]
     J -->|Post & Upvote| K(Anonymous Forums)
     
-    C -->|Get Help| L[Specialist Directory]
-    L -->|Geospatial Search| M(Find Nearby Doctors)
+    C -->|Get Help| L[Finding a Doctor]
+    L -->|Prepare| M(Visit Checklist & Map Search)
 ```
 
 ---
@@ -129,21 +129,20 @@ graph TD
 SHEra utilizes a **Microservices-inspired Dual-Backend Architecture** to ensure high performance and strict isolation between heavy machine learning inference and core application business logic.
 
 ### 🎨 Frontend (Client)
-*   **Framework:** React 18 & Vite
+*   **Framework:** React 19 & Vite
 *   **Styling:** Tailwind CSS & Custom Glassmorphism UI
-*   **PDF Generation:** `@react-pdf/renderer` & `jsPDF`
-*   **Icons:** Lucide React
-*   **Animations:** CSS Keyframes & Framer Motion concepts
+*   **PDF Generation:** `@react-pdf/renderer`
+*   **Charts:** Chart.js
 
 ### 💾 Application Server (Node.js)
-*   **Runtime:** Node.js v18+
+*   **Runtime:** Node.js v20.19+
 *   **Framework:** Express.js
 *   **Database:** MongoDB & Mongoose ORM
 *   **Authentication:** JWT (JSON Web Tokens) & Bcrypt password hashing
-*   **Data Models:** `User`, `HealthData`, `Community`, `Doctor`
+*   **Data Models:** `User`, `HealthData`, `Community`, `ContactMessage`, `Doctor`
 
 ### 🧠 AI Inference Engine (Python)
-*   **Runtime:** Python 3.9+
+*   **Runtime:** Python 3.11+
 *   **Framework:** Flask & Flask-CORS
 *   **Machine Learning:** TensorFlow/Keras, Scikit-Learn
 *   **Data Processing:** Pandas, NumPy, OpenCV (cv2)
@@ -208,10 +207,11 @@ Model metrics are exported automatically during training to `models/tabular_metr
 ## 📡 Core API Endpoints
 
 ### Application API (`localhost:5001`)
-*   **Auth:** `POST /api/auth/register`, `POST /api/auth/login`
+*   **Auth:** `POST /api/users/register`, `POST /api/users/login`, `PUT /api/users/profile`, `DELETE /api/users/me`, `GET /api/users/count`
 *   **Health data:** `GET /api/health/data` (profile, tracking and assessment history), `PUT /api/health/profile`, `POST /api/health/cycle`, `DELETE /api/health/cycle/:id`, `POST /api/health/symptoms`
 *   **Diagnostics:** `POST /api/health/save-diagnostic`
 *   **Community:** `GET|POST /api/community/posts`, `DELETE /api/community/posts/:id`, `PUT .../:id/like`, `POST .../:id/comments`, `DELETE .../:id/comments/:commentId`, `POST .../:id/report`; admin only: `GET /api/community/reports`, `DELETE .../:id/reports`
+*   **Contact:** `POST /api/contact`; admin only: `GET /api/contact`, `DELETE /api/contact/:id`
 *   **Doctors:** `GET /api/doctors`, `POST /api/doctors` (admin only; set `role: "admin"` on the user in MongoDB)
 
 ### AI Engine API (`localhost:5000`)
@@ -267,8 +267,8 @@ Trained artifacts and performance summaries are written directly to `pcos-pcod-a
 ## 🚀 Installation & Local Setup
 
 ### Prerequisites
-*   **Node.js** (v18 or higher)
-*   **Python** (v3.9 or higher)
+*   **Node.js** (v20.19 or higher)
+*   **Python** (v3.11 or higher)
 *   **MongoDB** (Running locally on `mongodb://localhost:27017` or via MongoDB Atlas)
 
 ### Step 1: Start the AI Backend
@@ -307,6 +307,7 @@ npm run dev
 chmod +x start.sh
 ./start.sh
 ```
+The script uses `pcos-pcod-ai-project/venv` if it exists. Set `PYTHON=/path/to/python` to use another environment.
 
 ---
 
