@@ -286,6 +286,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
       const riskLevel = data.severity;
 
       let recommendation = data.message + " " + getRiskRecommendation(riskLevel);
+      if (data.clinical_note) recommendation += "\n\n" + data.clinical_note;
       if (data.image_confidence_note) {
         recommendation += "\n\n⚠️ " + data.image_confidence_note;
       }
@@ -301,6 +302,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
         image_provided: data.image_provided,
         image_class: data.image_class || null,
         limited_input: data.limited_input,
+        clinical_note: data.clinical_note || "",
         image_confidence_note: data.image_confidence_note || "",
         heatmap_image: data.heatmap_image || null,
         recommendation: recommendation,
@@ -572,7 +574,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                         {showLabInputs && (
                           <div style={{ padding: '0 18px 18px 18px', borderTop: '1px solid rgba(124,58,237,0.08)' }}>
                             <p style={{ fontSize: '0.78rem', color: '#9B6B8A', margin: '12px 0 16px 0', lineHeight: 1.5 }}>
-                              If you have an official lab report, enter any values you have. Leave the rest blank: the AI will treat them as unknown.
+                              Follicle counts from an ultrasound report help the most. Enter both ovaries: the other values are only used together with them. Leave anything you don't know blank.
                             </p>
 
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -932,7 +934,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                       </div>
                       <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1A0A2E' }}>Clinical Recommendation</span>
                     </div>
-                    <p style={{ fontSize: '0.875rem', color: '#6B2A5F', lineHeight: 1.75, margin: 0 }}>{result.recommendation}</p>
+                    <p style={{ fontSize: '0.875rem', color: '#6B2A5F', lineHeight: 1.75, margin: 0, whiteSpace: 'pre-line' }}>{result.recommendation}</p>
                   </div>
 
                   {/* Next steps — ORIGINAL buttons preserved */}
@@ -1096,7 +1098,7 @@ const EarlyDetection = ({ userData, setActiveTab, imageFile, setImageFile }) => 
                   doctor, who can confirm or rule out PCOS.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {['Early detection improves outcomes', 'Lab values make the result more reliable', 'Personalized recommendations'].map((b, i) => (
+                  {['Early detection improves outcomes', 'Follicle counts make the result more reliable', 'Personalized recommendations'].map((b, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <div style={{ width: 18, height: 18, borderRadius: 6, background: 'rgba(124,58,237,0.10)', border: '1px solid rgba(124,58,237,0.20)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         <Ic n="check" s={10} c="#7C3AED"/>

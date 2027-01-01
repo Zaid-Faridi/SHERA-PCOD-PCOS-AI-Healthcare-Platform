@@ -55,7 +55,7 @@ def index():
 
 @app.route('/api/health', methods=['GET'])
 def health():
-    tabular_loaded = bool(tabular_model is not None and tabular_features is not None)
+    tabular_loaded = bool(clinical_models)
     image_loaded = ultrasound_reader is not None
     return jsonify({
         "status": "healthy",
@@ -71,20 +71,20 @@ def health():
 
 # Load the models
 model_dir = "models"
-tabular_model_path = os.path.join(model_dir, "tabular_model.pkl")
-tabular_features_path = os.path.join(model_dir, "tabular_features.pkl")
 
-tabular_model = None
-tabular_features = None
+# "profile" needs only the answers every user gives. "full" also uses follicle counts and
+# lab values. See train_tabular.py for why there are two.
+clinical_models = {}
+clinical_tests = {}
 ultrasound_reader = None
 
-if os.path.exists(tabular_model_path) and os.path.exists(tabular_features_path):
-    try:
-        tabular_model = joblib.load(tabular_model_path)
-        tabular_features = joblib.load(tabular_features_path)
-        app.logger.info("Tabular model loaded successfully.")
-    except Exception as e:
-        app.logger.exception(f"Failed to load tabular model: {e}")
+try:
+    with open(os.path.join(model_dir, "tabular_metrics.json")) as f:
+        clinical_tests = json.load(f)["tests"]
+    clinical_models = {name: joblib.load(os.path.join(model_dir, f"clinical_{name}.pkl")) for name in ("profile", "full")}
+    app.logger.info("Clinical models loaded successfully.")
+except Exception as e:
+    app.logger.exception(f"Failed to load clinical models: {e}")
 
 # The scan reading is shown next to the risk score and never changes it. The reader was
 # tested on one ultrasound machine with only 10 plain normal scans, and the clinical and
@@ -185,9 +185,9 @@ def validate_ultrasound_image(img_input):
         app.logger.exception("Image validation failed with exception")
         return False, "Could not process the image. Please upload a valid image file (JPG, PNG)."
 
-def build_row(data_dict):
+def build_row(data_dict, features):
     """
-    Builds a single-row DataFrame matching tabular_features order.
+    Builds a single-row DataFrame with the given features, in order.
     Missing, empty (""), None, or non-numeric values are filled with np.nan.
     Attempts lookup using both raw feature name and stripped feature name.
     """
@@ -195,7 +195,7 @@ def build_row(data_dict):
         data_dict = {}
 
     row_data = {}
-    for feature in tabular_features:
+    for feature in features:
         val = data_dict.get(feature)
         if val is None:
             val = data_dict.get(feature.strip())
@@ -210,10 +210,34 @@ def build_row(data_dict):
 
     return pd.DataFrame(row_data)
 
+FOLLICLE_COUNTS = ["Follicle No. (L)", "Follicle No. (R)"]
+
+def predict_clinical(data):
+    """
+    Picks the model that fits what was entered and returns its risk (0-100), its name,
+    a note on how well it did in tests, and how many of its inputs were given.
+    """
+    both_counts = bool(build_row(data, FOLLICLE_COUNTS).notna().all(axis=None))
+    name = "full" if both_counts else "profile"
+    model = clinical_models[name]
+    row = build_row(data, list(model.feature_names_in_))
+    risk = float(model.predict_proba(row)[0][1] * 100)
+
+    tests = clinical_tests[name]
+    note = (f"In tests on past patients, this type of estimate found {tests['pcos_found']:.0%} of people with PCOS "
+            f"and wrongly flagged {tests['wrongly_flagged']:.0%} of people without it.")
+    if name == "profile":
+        extra = [f for f in clinical_models["full"].feature_names_in_ if f not in row.columns]
+        if build_row(data, extra).notna().any(axis=None):
+            note += " The lab values you entered were not used, because they only help together with follicle counts from both ovaries."
+        else:
+            note += f" With follicle counts from both ovaries it finds {clinical_tests['full']['pcos_found']:.0%}."
+    return risk, name, note, int(row.notna().sum(axis=1).iloc[0])
+
 @app.route('/api/predict/tabular', methods=['POST'])
 def predict_tabular():
-    if not tabular_model or not tabular_features:
-        return jsonify({"error": "Tabular model is unavailable. Please ensure tabular_model.pkl and tabular_features.pkl are present in models/."}), 503
+    if not clinical_models:
+        return jsonify({"error": "Clinical models are unavailable. Run train_tabular.py to create them."}), 503
 
     if not request.is_json:
         return jsonify({"error": "Invalid request: Content-Type must be application/json."}), 400
@@ -237,15 +261,14 @@ def predict_tabular():
         return jsonify({"error": f"Invalid non-numeric value for field(s): {', '.join(invalid_fields)}"}), 400
 
     try:
-        df = build_row(data)
-
-        # Predict
-        prediction = tabular_model.predict(df)[0]
-        probability = tabular_model.predict_proba(df)[0]
+        risk, model_name, note, _ = predict_clinical(data)
+        prediction = int(risk > 50)
 
         result = {
-            "prediction": int(prediction),  # 0 or 1
-            "risk_score": float(probability[1] * 100),
+            "prediction": prediction,  # 0 or 1
+            "risk_score": risk,
+            "clinical_model": model_name,
+            "clinical_note": note,
             "message": "High Risk of PCOS/PCOD" if prediction == 1 else "Low Risk of PCOS/PCOD"
         }
         return jsonify(result)
@@ -292,9 +315,9 @@ def predict_image():
 @app.route('/api/predict/combined', methods=['POST'])
 def predict_combined():
     try:
-        if not tabular_model or not tabular_features:
+        if not clinical_models:
             return jsonify({
-                "error": "Tabular model is unavailable. Please ensure tabular_model.pkl and tabular_features.pkl are trained and present in models/."
+                "error": "Clinical models are unavailable. Run train_tabular.py to create them."
             }), 503
 
         clinical_data = {}
@@ -402,11 +425,7 @@ def predict_combined():
             return jsonify({"error": "Invalid request: expected JSON body or multipart form data."}), 400
 
         # 2. Get Tabular Prediction
-        df = build_row(clinical_data)
-        tabular_pred = int(tabular_model.predict(df)[0])
-        prob = tabular_model.predict_proba(df)[0]
-        # prob[1] = probability of class 1 (PCOS), always use this as risk
-        tabular_risk = float(prob[1] * 100)
+        tabular_risk, model_name, clinical_note, provided_inputs_count = predict_clinical(clinical_data)
 
         clamped_tabular_risk = max(2.0, min(98.0, float(tabular_risk)))
 
@@ -433,7 +452,6 @@ def predict_combined():
             severity = "Minimal"
 
         # Check for sparse/limited clinical inputs
-        provided_inputs_count = sum(1 for v in clinical_data.values() if v is not None and v != "" and not (isinstance(v, float) and np.isnan(v)))
         limited_input = bool(provided_inputs_count < 4)
 
         return jsonify({
@@ -447,6 +465,8 @@ def predict_combined():
             "image_class": image_result["class"] if image_result else None,
             "image_class_reason": image_result["reason"] if image_result else None,
             "limited_input": limited_input,
+            "clinical_model": model_name,
+            "clinical_note": clinical_note,
             "image_confidence_note": image_confidence_note,
             "heatmap_image": image_result["heatmap_image"] if image_result else None,
             "message": f"Analysis complete. Risk Level: {severity}. {diagnosis}.",

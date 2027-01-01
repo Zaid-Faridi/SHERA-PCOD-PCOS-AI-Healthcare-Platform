@@ -102,6 +102,8 @@ const HealthDataSchema = new mongoose.Schema({
     diagnosis: String,
     severity: String,
     tabular_score: Number,
+    // Missing on results saved before the clinical models were replaced
+    clinical_model: { type: String, enum: ['profile', 'full'] },
     image_score: Number,
     image_class: { type: String, enum: ['infected', 'uninfected', 'other'] },
     date: {

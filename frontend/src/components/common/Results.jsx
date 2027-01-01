@@ -319,6 +319,11 @@ const Results = ({ riskAssessment, setActiveTab }) => {
           <p style={{ fontSize: '0.85rem', color: '#9B6B8A', margin: 0, lineHeight: 1.5 }}>
             Based on clinical data only
           </p>
+          {riskAssessment.clinical_note && (
+            <p style={{ fontSize: '0.85rem', color: '#6B2A5F', margin: '10px 0 0', lineHeight: 1.5 }}>
+              {riskAssessment.clinical_note}
+            </p>
+          )}
         </div>
       </div>
 

@@ -43,36 +43,44 @@ const History = ({ currentUser, setActiveTab, onOpenLogin }) => {
     );
   } else {
     content = (
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 14 }}>
-        {entries.map(entry => {
-          const color = LEVEL_COLORS[entry.level] || '#6B7280';
-          return (
-            <li key={entry._id} className="aura-card" style={{ padding: '18px 22px' }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
-                <div>
-                  <div style={{ fontWeight: 800, color }}>{entry.severity} risk</div>
-                  <div style={{ fontSize: '0.82rem', color: '#6B2A5F', marginTop: 4 }}>{formatDate(entry.date)}</div>
+      <>
+        {entries.some(entry => !entry.clinical_model) && (
+          <div role="note" style={{ padding: '14px 18px', borderRadius: 14, marginBottom: 18, fontSize: '0.88rem', lineHeight: 1.6, color: '#78350F', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)' }}>
+            <strong>Some of your scores are from an older scoring method.</strong> It missed more cases of PCOS, so
+            a low score may have been too low. A change between an older and a newer score does not mean your
+            health changed. Run a new assessment for an up-to-date estimate.
+          </div>
+        )}
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 14 }}>
+          {entries.map(entry => {
+            const color = LEVEL_COLORS[entry.level] || '#6B7280';
+            return (
+              <li key={entry._id} className="aura-card" style={{ padding: '18px 22px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
+                  <div>
+                    <div style={{ fontWeight: 800, color }}>{entry.severity} risk</div>
+                    <div style={{ fontSize: '0.82rem', color: '#6B2A5F', marginTop: 4 }}>{formatDate(entry.date)}</div>
+                  </div>
+                  <div style={{ fontSize: '1.6rem', fontWeight: 900, color }}>{entry.score}%</div>
                 </div>
-                <div style={{ fontSize: '1.6rem', fontWeight: 900, color }}>{entry.score}%</div>
-              </div>
-              <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: 'rgba(107,42,95,0.10)', marginTop: 12 }}>
-                <div style={{ height: '100%', borderRadius: 999, width: `${entry.score}%`, background: color }} />
-              </div>
-              {getScanResult(entry.image_class) && (
-                <p style={{ fontSize: '0.8rem', color: '#6B2A5F', margin: '12px 0 0' }}>
-                  Ultrasound scan: {getScanResult(entry.image_class).label}. Not part of this score.
-                </p>
-              )}
-              {/* Older results mixed the scan into the score */}
-              {entry.image_score != null && !entry.image_class && (
-                <p style={{ fontSize: '0.8rem', color: '#92400E', margin: '12px 0 0' }}>
-                  This score included an ultrasound scan, so it is not comparable with clinical-only results.
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                <div aria-hidden="true" style={{ height: 8, borderRadius: 999, background: 'rgba(107,42,95,0.10)', marginTop: 12 }}>
+                  <div style={{ height: '100%', borderRadius: 999, width: `${entry.score}%`, background: color }} />
+                </div>
+                {getScanResult(entry.image_class) && (
+                  <p style={{ fontSize: '0.8rem', color: '#6B2A5F', margin: '12px 0 0' }}>
+                    Ultrasound scan: {getScanResult(entry.image_class).label}. Not part of this score.
+                  </p>
+                )}
+                {!entry.clinical_model && (
+                  <p style={{ fontSize: '0.8rem', color: '#92400E', margin: '12px 0 0' }}>
+                    Older scoring method. Do not compare this score with newer ones.
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </>
     );
   }
 

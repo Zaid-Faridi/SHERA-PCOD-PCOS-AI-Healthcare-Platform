@@ -281,6 +281,7 @@ const Onboarding = ({ setActiveTab, userData, setUserData, imageFile, setImageFi
         image_provided: data.image_provided,
         image_class: data.image_class || null,
         limited_input: data.limited_input,
+        clinical_note: data.clinical_note || "",
         image_confidence_note: data.image_confidence_note || "",
         heatmap_image: data.heatmap_image || null,
         recommendation: data.message,

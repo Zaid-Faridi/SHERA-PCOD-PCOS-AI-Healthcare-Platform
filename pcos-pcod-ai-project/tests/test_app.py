@@ -75,6 +75,51 @@ class AssessmentTest(unittest.TestCase):
             self.assertEqual(self.client.post("/api/predict/image").status_code, 503)
 
 
+class ClinicalModelTest(unittest.TestCase):
+    PROFILE = {"Age (yrs)": 26, "Weight (Kg)": 80, "Height(Cm)": 160, "BMI": 31.25, "Cycle(R/I)": 4,
+               "Weight gain(Y/N)": 1, "hair growth(Y/N)": 1, "Skin darkening (Y/N)": 1, "Hair loss(Y/N)": 0,
+               "Pimples(Y/N)": 1, "Fast food (Y/N)": 1, "Reg.Exercise(Y/N)": 0}
+    NO_SIGNS = {**PROFILE, "Weight (Kg)": 52, "BMI": 20.3, "Cycle(R/I)": 2, "Weight gain(Y/N)": 0,
+                "hair growth(Y/N)": 0, "Skin darkening (Y/N)": 0, "Pimples(Y/N)": 0, "Fast food (Y/N)": 0}
+
+    def assess(self, **extra):
+        res = service.app.test_client().post("/api/predict/combined", json={**self.PROFILE, **extra})
+        self.assertEqual(res.status_code, 200)
+        return res.get_json()
+
+    def test_profile_alone_can_reach_high_and_minimal_risk(self):
+        self.assertEqual(self.assess()["severity"], "High")
+        self.assertEqual(self.assess(**self.NO_SIGNS)["severity"], "Minimal")
+
+    def test_lab_values_without_both_follicle_counts_are_reported_as_unused(self):
+        plain = self.assess()
+        self.assertEqual(plain["clinical_model"], "profile")
+        self.assertNotIn("not used", plain["clinical_note"])
+        for extra in ({"AMH(ng/mL)": 9}, {"Follicle No. (L)": 15}):
+            result = self.assess(**extra)
+            self.assertEqual(result["clinical_model"], "profile")
+            self.assertEqual(result["risk_score"], plain["risk_score"])
+            self.assertIn("not used", result["clinical_note"])
+
+    def test_follicle_counts_switch_to_the_full_model(self):
+        few = self.assess(**{"Follicle No. (L)": 3, "Follicle No. (R)": 3})
+        many = self.assess(**{"Follicle No. (L)": 16, "Follicle No. (R)": 16})
+        self.assertEqual((few["clinical_model"], many["clinical_model"]), ("full", "full"))
+        self.assertGreater(many["risk_score"], few["risk_score"])
+
+    def test_standalone_endpoint_agrees(self):
+        alone = service.app.test_client().post("/api/predict/tabular", json=self.PROFILE).get_json()
+        self.assertAlmostEqual(alone["risk_score"], self.assess()["tabular_risk"], places=1)
+
+    def test_models_use_exactly_what_the_app_can_send(self):
+        with open(os.path.join("..", "frontend", "src", "utils", "healthUtils.js")) as f:
+            source = f.read()
+        for model in service.clinical_models.values():
+            for feature in model.feature_names_in_:
+                # BMI is added by the backend
+                self.assertTrue(feature == "BMI" or f"'{feature}'" in source, feature)
+
+
 class ReaderTest(unittest.TestCase):
     def test_decide(self):
         limits = {"min_similarity": 0.8, "low": 0.35, "high": 0.65}

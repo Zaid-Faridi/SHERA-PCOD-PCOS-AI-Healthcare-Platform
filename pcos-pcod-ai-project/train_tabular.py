@@ -1,121 +1,99 @@
-import os
+"""Trains and tests the two clinical models used by app.py.
+
+    python train_tabular.py
+
+profile  Uses only the 12 answers every user gives. This is the default model.
+full     Adds ultrasound follicle counts and lab values. Used when the follicle
+         counts of both ovaries are entered.
+
+A single model trained on all 41 columns scored 90% here, but the app never collects
+most of them. With those columns filled by median values it found only about a third
+of the PCOS cases, so each model is now tested with the inputs users really give.
+"""
 import json
+import os
+
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split, StratifiedKFold, cross_validate
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
-from sklearn.metrics import accuracy_score, classification_report, roc_auc_score, confusion_matrix
 
-def strip_columns(df):
-    df.columns = df.columns.str.strip()
-    return df
-
-print("Loading dataset...")
-data_path = os.path.join("Dataset", "clinical_data.csv")
-df = pd.read_csv(data_path)
-df = strip_columns(df)
-
-# Drop non-feature and target columns
-drop_cols = ["Sl. No", "Patient File No.", "PCOS (Y/N)", "Unnamed: 44"]
-drop_cols = [col for col in drop_cols if col in df.columns]
-
-X = df.drop(columns=drop_cols)
-y = df["PCOS (Y/N)"]
-
-# Keep missing as NaN: coerce non-numeric values to NaN, DO NOT fillna with global median
-X = X.apply(pd.to_numeric, errors='coerce')
-y = pd.to_numeric(y, errors='coerce').fillna(0).astype(int)
-
-feature_names = list(X.columns)
-print(f"Features shape: {X.shape}")
-
-# Stratified train/test split (80/20)
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42, stratify=y
-)
-
-# Pipeline: SimpleImputer with median strategy + balanced Random Forest
-pipeline = Pipeline([
-    ("imp", SimpleImputer(strategy="median")),
-    ("rf", RandomForestClassifier(n_estimators=300, class_weight="balanced", random_state=42))
-])
-
-# 5-fold Stratified Cross-Validation across full dataset
-print("\nRunning 5-Fold Stratified Cross-Validation...")
-cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-cv_results = cross_validate(pipeline, X, y, cv=cv, scoring={'roc_auc': 'roc_auc', 'recall': 'recall'})
-cv_auc_mean = float(cv_results['test_roc_auc'].mean())
-cv_auc_std = float(cv_results['test_roc_auc'].std())
-cv_recall_mean = float(cv_results['test_recall'].mean())
-cv_recall_std = float(cv_results['test_recall'].std())
-
-print(f"5-Fold CV ROC AUC: {cv_auc_mean:.4f} (+/- {cv_auc_std:.4f})")
-print(f"5-Fold CV Recall:  {cv_recall_mean:.4f} (+/- {cv_recall_std:.4f})")
-
-# Fit pipeline on training set
-print("\nTraining final pipeline on train split...")
-pipeline.fit(X_train, y_train)
-
-# Evaluation on test split
-preds = pipeline.predict(X_test)
-probs = pipeline.predict_proba(X_test)[:, 1]
-
-acc = accuracy_score(y_test, preds)
-roc_auc = roc_auc_score(y_test, probs)
-cm = confusion_matrix(y_test, preds)
-report_dict = classification_report(y_test, preds, output_dict=True)
-report_str = classification_report(y_test, preds)
-
-print("\n--- Test Set Evaluation ---")
-print(f"Accuracy: {acc*100:.2f}%")
-print(f"ROC AUC:  {roc_auc:.4f}")
-print("Confusion Matrix:")
-print(cm)
-print("\nClassification Report:")
-print(report_str)
-
-# Feature Importances from RF step
-rf_step = pipeline.named_steps["rf"]
-importances = rf_step.feature_importances_
-feat_imp = sorted(zip(feature_names, importances), key=lambda x: x[1], reverse=True)
-top_15 = feat_imp[:15]
-
-print("\nTop 15 Feature Importances:")
-for rank, (feat, imp) in enumerate(top_15, 1):
-    print(f"  {rank:2d}. {feat:<28} : {imp:.4f}")
-
-# Save artifacts
-models_dir = "models"
-os.makedirs(models_dir, exist_ok=True)
-
-model_path = os.path.join(models_dir, "tabular_model.pkl")
-joblib.dump(pipeline, model_path)
-print(f"\nPipeline model saved to {model_path}")
-
-features_path = os.path.join(models_dir, "tabular_features.pkl")
-joblib.dump(feature_names, features_path)
-print(f"Feature names saved to {features_path}")
-
-# Save metrics to JSON
-metrics = {
-    "test_accuracy": float(acc),
-    "test_roc_auc": float(roc_auc),
-    "test_confusion_matrix": cm.tolist(),
-    "test_classification_report": report_dict,
-    "cv_5fold": {
-        "roc_auc_mean": cv_auc_mean,
-        "roc_auc_std": cv_auc_std,
-        "recall_mean": cv_recall_mean,
-        "recall_std": cv_recall_std
-    },
-    "top_15_features": [{"feature": feat, "importance": float(imp)} for feat, imp in top_15]
+PROFILE = ["Age (yrs)", "Weight (Kg)", "Height(Cm)", "BMI", "Cycle(R/I)", "Weight gain(Y/N)",
+           "hair growth(Y/N)", "Skin darkening (Y/N)", "Hair loss(Y/N)", "Pimples(Y/N)",
+           "Fast food (Y/N)", "Reg.Exercise(Y/N)"]
+FOLLICLES = ["Follicle No. (L)", "Follicle No. (R)"]
+LABS = ["Endometrium (mm)", "LH(mIU/mL)", "FSH(mIU/mL)", "FSH/LH", "AMH(ng/mL)", "TSH (mIU/L)", "RBS(mg/dl)"]
+MODELS = {"profile": PROFILE, "full": PROFILE + FOLLICLES + LABS}
+# What the user enters in each test: (model, filled-in columns)
+TESTS = {
+    "profile": ("profile", PROFILE),
+    "full": ("full", PROFILE + FOLLICLES),             # follicle counts only, the harder case
+    "full_with_labs": ("full", PROFILE + FOLLICLES + LABS),
 }
+FOLDS, REPEATS = 5, 5
+HERE = os.path.dirname(os.path.abspath(__file__))
+MODEL_DIR = os.path.join(HERE, "models")
 
-metrics_path = os.path.join(models_dir, "tabular_metrics.json")
-with open(metrics_path, "w") as f:
-    json.dump(metrics, f, indent=2)
-print(f"Metrics saved to {metrics_path}")
 
+def new_model():
+    return Pipeline([
+        ("imp", SimpleImputer(strategy="median")),
+        ("rf", RandomForestClassifier(n_estimators=300, min_samples_leaf=5, class_weight="balanced", random_state=42)),
+    ])
+
+
+def main():
+    df = pd.read_csv(os.path.join(HERE, "Dataset", "clinical_data.csv"))
+    df.columns = df.columns.str.strip()
+    y = df["PCOS (Y/N)"].astype(int).to_numpy()
+    X = df[MODELS["full"]].apply(pd.to_numeric, errors="coerce")
+
+    # Every patient is scored by models that never saw them
+    probs = {name: np.zeros((REPEATS, len(y))) for name in TESTS}
+    for r in range(REPEATS):
+        for train, test in StratifiedKFold(FOLDS, shuffle=True, random_state=r).split(X, y):
+            fitted = {name: new_model().fit(X[cols].iloc[train], y[train]) for name, cols in MODELS.items()}
+            for name, (model, given) in TESTS.items():
+                rows = X[MODELS[model]].iloc[test].copy()
+                rows[[c for c in rows if c not in given]] = np.nan
+                probs[name][r, test] = fitted[model].predict_proba(rows)[:, 1]
+
+    truth = np.tile(y, (REPEATS, 1))
+    tests = {}
+    for name, p in probs.items():
+        flagged = p > 0.5
+        tests[name] = {
+            "roc_auc": round(float(np.mean([roc_auc_score(y, row) for row in p])), 3),
+            "accuracy": round(float((flagged == truth).mean()), 3),
+            "pcos_found": round(float(flagged[truth == 1].mean()), 3),
+            "wrongly_flagged": round(float(flagged[truth == 0].mean()), 3),
+            "pcos_rated_minimal": round(float((p[truth == 1] <= 0.3).mean()), 3),
+        }
+
+    metrics = {
+        "model_version": "v2-profile-full",
+        "method": f"{FOLDS}-fold cross-validation repeated {REPEATS} times",
+        "patients": len(y),
+        "pcos_patients": int(y.sum()),
+        "accuracy_if_always_no": round(float(1 - y.mean()), 3),
+        "tests": tests,
+        "top_features": {},
+    }
+    for name, cols in MODELS.items():
+        model = new_model().fit(X[cols], y)   # the saved models use every patient
+        joblib.dump(model, os.path.join(MODEL_DIR, f"clinical_{name}.pkl"), compress=3)
+        ranked = sorted(zip(cols, model["rf"].feature_importances_), key=lambda item: -item[1])
+        metrics["top_features"][name] = {col: round(float(value), 3) for col, value in ranked[:7]}
+
+    with open(os.path.join(MODEL_DIR, "tabular_metrics.json"), "w") as f:
+        json.dump(metrics, f, indent=2)
+        f.write("\n")
+    print(json.dumps(metrics, indent=2))
+
+
+if __name__ == "__main__":
+    main()
